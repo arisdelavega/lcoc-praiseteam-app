@@ -52,48 +52,85 @@ function transposeChord(chord: string, steps: number): string {
   return CHORDS[newIndex] + suffix;
 }
 
-function isChordLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (!trimmed) return false;
+const chordTokenRegex =
+  /^(?:[A-G][b#]?)(?:m|maj|min|dim|aug|sus\d*|add\d+|\d+)*(?:\/[A-G][b#]?)?$/i;
 
-  // Ignore common section headers like [Verse], Chorus:, Bridge
-  if (/^\[.*\]$/.test(trimmed) || /^(verse|chorus|pre-chorus|bridge|intro|outro|interlude|tag)\b/i.test(trimmed)) {
-    return false;
-  }
+function isChordSequence(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
 
   const tokens = trimmed.split(/\s+/);
   if (tokens.length === 0) return false;
 
-  const chordTokenRegex =
-    /^(?:[A-G][b#]?)(?:m|maj|min|dim|aug|sus\d*|add\d+|\d+)*(?:\/[A-G][b#]?)?$/i;
+  const validTokens = tokens.filter(
+    (t) =>
+      t === "/" ||
+      t === "|" ||
+      t === "-" ||
+      t === "–" ||
+      t === "—" ||
+      chordTokenRegex.test(t)
+  );
 
-  const validTokens = tokens.filter((t) => t === "/" || t === "|" || chordTokenRegex.test(t));
   return validTokens.length >= Math.ceil(tokens.length * 0.75);
+}
+
+function isChordLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+
+  // Ignore bracketed headers like [Verse], [Intro]
+  if (/^\[.*\]$/.test(trimmed)) {
+    return false;
+  }
+
+  // If line has a section prefix with colon like "INTRO: D G D Bm A D", check the part after ":"
+  const colonMatch = trimmed.match(/^([A-Za-z0-9\s-]+):\s*(.+)$/);
+  if (colonMatch) {
+    return isChordSequence(colonMatch[2]);
+  }
+
+  // Ignore standalone section labels without chords like "Intro", "Verse 1", "Chorus"
+  if (/^(verse|chorus|pre-chorus|bridge|intro|outro|interlude|tag)\b/i.test(trimmed)) {
+    return false;
+  }
+
+  return isChordSequence(trimmed);
+}
+
+function transposeChordPart(part: string, steps: number): string {
+  const singleChordRegex =
+    /([A-G][b#]?)(m|maj|min|dim|aug|sus\d*|add\d+|\d+)*/g;
+
+  return part.replace(singleChordRegex, (match) => {
+    const transposed = transposeChord(match, steps);
+    // Preserve exact character width when possible so chords stay aligned over lyrics
+    if (transposed.length === match.length) {
+      return transposed;
+    }
+    if (transposed.length < match.length) {
+      return transposed + " ".repeat(match.length - transposed.length);
+    }
+    return transposed;
+  });
 }
 
 function transposeLyrics(lyrics: string, steps: number): string {
   const normalizedText = normalizeTabs(lyrics || "");
   if (steps === 0) return normalizedText;
 
-  const singleChordRegex =
-    /([A-G][b#]?)(m|maj|min|dim|aug|sus\d*|add\d+|\d+)*/g;
-
   return normalizedText
     .split("\n")
     .map((line) => {
       if (!isChordLine(line)) return line;
 
-      return line.replace(singleChordRegex, (match) => {
-        const transposed = transposeChord(match, steps);
-        // Preserve exact character width when possible so chords stay aligned over lyrics
-        if (transposed.length === match.length) {
-          return transposed;
-        }
-        if (transposed.length < match.length) {
-          return transposed + " ".repeat(match.length - transposed.length);
-        }
-        return transposed;
-      });
+      // Preserve prefix like "INTRO: " and only transpose the chord sequence after ":"
+      const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
+      if (prefixMatch) {
+        return prefixMatch[1] + transposeChordPart(prefixMatch[2], steps);
+      }
+
+      return transposeChordPart(line, steps);
     })
     .join("\n");
 }
