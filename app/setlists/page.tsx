@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "../../lib/supabaseClient";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import NavbarTopRight from "../../components/NavbarTopRight";
 
 type SongItem = {
@@ -29,6 +29,191 @@ type SetlistItem = {
   bass: string | null;
   setlist_songs: SetlistSongRow[];
 };
+
+const CHORDS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const ENHARMONIC_EQUIV: Record<string, string> = {
+  Cb: "B",
+  Db: "C#",
+  "D#": "D#",
+  Eb: "D#",
+  Fb: "E",
+  "E#": "F",
+  Gb: "F#",
+  Ab: "G#",
+  Bb: "A#",
+  "B#": "C",
+};
+
+function normalizeTabs(text: string, tabSize = 4) {
+  return text.replace(/\t/g, " ".repeat(tabSize));
+}
+
+function normalizeRoot(note: string): string {
+  if (!note) return note;
+  const trimmed = note.trim();
+  if (ENHARMONIC_EQUIV[trimmed]) return ENHARMONIC_EQUIV[trimmed];
+  return trimmed;
+}
+
+function transposeChord(chord: string, steps: number): string {
+  const match = chord.match(/^([A-G][b#]?)(.*)$/);
+  if (!match) return chord;
+
+  const normalized = normalizeRoot(match[1]);
+  const suffix = match[2] || "";
+  const index = CHORDS.indexOf(normalized);
+  if (index === -1) return chord;
+
+  const newIndex = (index + steps + CHORDS.length) % CHORDS.length;
+  return CHORDS[newIndex] + suffix;
+}
+
+const chordTokenRegex =
+  /^(?:[A-G][b#]?)(?:m|maj|min|dim|aug|sus\d*|add\d+|\d+)*(?:\/[A-G][b#]?)?$/i;
+
+function isChordSequence(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  const tokens = trimmed.split(/\s+/);
+  if (tokens.length === 0) return false;
+
+  const validTokens = tokens.filter(
+    (t) =>
+      t === "/" ||
+      t === "|" ||
+      t === "-" ||
+      t === "–" ||
+      t === "—" ||
+      chordTokenRegex.test(t)
+  );
+
+  return validTokens.length >= Math.ceil(tokens.length * 0.75);
+}
+
+function isChordLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+
+  if (/^\[.*\]$/.test(trimmed)) {
+    return false;
+  }
+
+  const colonMatch = trimmed.match(/^([A-Za-z0-9\s-]+):\s*(.+)$/);
+  if (colonMatch) {
+    return isChordSequence(colonMatch[2]);
+  }
+
+  if (/^(verse|chorus|pre-chorus|bridge|intro|outro|interlude|tag)\b/i.test(trimmed)) {
+    return false;
+  }
+
+  return isChordSequence(trimmed);
+}
+
+function isSectionHeaderLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  if (/^\[.*\]$/.test(trimmed)) return true;
+  if (/^(verse|chorus|pre-chorus|bridge|intro|outro|interlude|tag|refrain)\b/i.test(trimmed)) {
+    const colonMatch = trimmed.match(/^([A-Za-z0-9\s-]+):\s*(.+)$/);
+    if (colonMatch && isChordSequence(colonMatch[2])) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function renderColoredStageLyrics(lyricsText: string) {
+  return lyricsText.split("\n").map((line, lineIdx) => {
+    if (!line.trim()) {
+      return (
+        <div key={lineIdx} className="h-4">
+          {"\u00A0"}
+        </div>
+      );
+    }
+
+    if (isSectionHeaderLine(line)) {
+      return (
+        <div key={lineIdx} className="text-cyan-300 font-bold tracking-wide">
+          {line}
+        </div>
+      );
+    }
+
+    if (isChordLine(line)) {
+      const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
+      if (prefixMatch) {
+        return (
+          <div key={lineIdx} className="font-bold">
+            <span className="text-cyan-300">{prefixMatch[1]}</span>
+            <span className="text-amber-300">{prefixMatch[2]}</span>
+          </div>
+        );
+      }
+
+      return (
+        <div key={lineIdx} className="text-amber-300 font-bold">
+          {line}
+        </div>
+      );
+    }
+
+    return (
+      <div key={lineIdx} className="text-slate-100">
+        {line}
+      </div>
+    );
+  });
+}
+
+function transposeChordPart(part: string, steps: number): string {
+  const singleChordRegex = /([A-G][b#]?)(m|maj|min|dim|aug|sus\d*|add\d+|\d+)*/g;
+
+  return part.replace(singleChordRegex, (match) => {
+    const transposed = transposeChord(match, steps);
+    if (transposed.length === match.length) {
+      return transposed;
+    }
+    if (transposed.length < match.length) {
+      return transposed + " ".repeat(match.length - transposed.length);
+    }
+    return transposed;
+  });
+}
+
+function transposeLyrics(lyrics: string, steps: number): string {
+  const normalizedText = normalizeTabs(lyrics || "");
+  if (steps === 0) return normalizedText;
+
+  return normalizedText
+    .split("\n")
+    .map((line) => {
+      if (!isChordLine(line)) return line;
+
+      const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
+      if (prefixMatch) {
+        return prefixMatch[1] + transposeChordPart(prefixMatch[2], steps);
+      }
+
+      return transposeChordPart(line, steps);
+    })
+    .join("\n");
+}
+
+function getTransposeSteps(original: string, target: string): number {
+  const origNormalized = normalizeRoot(original || "");
+  const targetNormalized = normalizeRoot(target || "");
+
+  const origIndex = CHORDS.indexOf(origNormalized);
+  const targetIndex = CHORDS.indexOf(targetNormalized);
+
+  if (origIndex === -1 || targetIndex === -1) return 0;
+  return (targetIndex - origIndex + CHORDS.length) % CHORDS.length;
+}
 
 function getSongObj(s: SetlistSongRow): SongItem | null {
   if (!s.songs) return null;
@@ -85,9 +270,94 @@ export default function SetlistsPage() {
   // Expanded setlist
   const [expandedSetlist, setExpandedSetlist] = useState<string | null>(null);
 
+  // Tablet / Stage Mode State
+  const [stageSetlist, setStageSetlist] = useState<SetlistItem | null>(null);
+  const [stageSongIndex, setStageSongIndex] = useState(0);
+  const [stageTargetKey, setStageTargetKey] = useState<string | null>(null);
+  const [stageFontSize, setStageFontSize] = useState<number>(18);
+  const [stageWrapLines, setStageWrapLines] = useState<boolean>(false);
+  const [autoScroll, setAutoScroll] = useState<boolean>(false);
+  const [scrollSpeed, setScrollSpeed] = useState<number>(1);
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const wakeLockRef = useRef<any>(null);
+
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function requestWakeLock() {
+      if (!stageSetlist) return;
+      try {
+        if ("wakeLock" in navigator && (navigator as any).wakeLock?.request) {
+          wakeLockRef.current = await (navigator as any).wakeLock.request("screen");
+        }
+      } catch {
+        // Ignore if unsupported or denied by browser
+      }
+    }
+
+    if (stageSetlist && active) {
+      requestWakeLock();
+    } else if (wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+
+    return () => {
+      active = false;
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+    };
+  }, [stageSetlist]);
+
+  useEffect(() => {
+    if (!stageSetlist || !autoScroll) return;
+
+    const intervalMs = 45;
+    const pxPerTick = scrollSpeed === 1 ? 0.6 : scrollSpeed === 2 ? 1.2 : 2.0;
+
+    const timer = window.setInterval(() => {
+      const el = stageScrollRef.current;
+      if (!el) return;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) {
+        setAutoScroll(false);
+        return;
+      }
+      el.scrollTop += pxPerTick;
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [stageSetlist, autoScroll, scrollSpeed]);
+
+  function openStageMode(setlist: SetlistItem, startIndex = 0) {
+    setStageSetlist(setlist);
+    setStageSongIndex(startIndex);
+    setStageTargetKey(null);
+    setAutoScroll(false);
+    if (stageScrollRef.current) {
+      stageScrollRef.current.scrollTop = 0;
+    }
+  }
+
+  function closeStageMode() {
+    setAutoScroll(false);
+    setStageSetlist(null);
+    setStageTargetKey(null);
+  }
+
+  function selectStageSong(index: number) {
+    setAutoScroll(false);
+    setStageSongIndex(index);
+    setStageTargetKey(null);
+    if (stageScrollRef.current) {
+      stageScrollRef.current.scrollTop = 0;
+    }
+  }
 
   async function loadData() {
     setLoading(true);
@@ -352,12 +622,93 @@ export default function SetlistsPage() {
       );
 
       if (song.lyrics) {
-        String(song.lyrics)
+        normalizeTabs(String(song.lyrics))
           .split("\n")
           .forEach((line: string) => {
+            if (!line.trim()) {
+              paragraphs.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: "",
+                      font: "Consolas",
+                      size: 21,
+                    }),
+                  ],
+                })
+              );
+              return;
+            }
+
+            if (isSectionHeaderLine(line)) {
+              paragraphs.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: line,
+                      bold: true,
+                      color: "0E7490",
+                      font: "Consolas",
+                      size: 21,
+                    }),
+                  ],
+                })
+              );
+              return;
+            }
+
+            if (isChordLine(line)) {
+              const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
+              if (prefixMatch) {
+                paragraphs.push(
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: prefixMatch[1],
+                        bold: true,
+                        color: "0E7490",
+                        font: "Consolas",
+                        size: 21,
+                      }),
+                      new TextRun({
+                        text: prefixMatch[2],
+                        bold: true,
+                        color: "B45309",
+                        font: "Consolas",
+                        size: 21,
+                      }),
+                    ],
+                  })
+                );
+                return;
+              }
+
+              paragraphs.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: line,
+                      bold: true,
+                      color: "B45309",
+                      font: "Consolas",
+                      size: 21,
+                    }),
+                  ],
+                })
+              );
+              return;
+            }
+
             paragraphs.push(
               new Paragraph({
-                children: [new TextRun({ text: line })],
+                children: [
+                  new TextRun({
+                    text: line,
+                    color: "111827",
+                    font: "Consolas",
+                    size: 21,
+                  }),
+                ],
               })
             );
           });
@@ -393,6 +744,22 @@ export default function SetlistsPage() {
     );
   });
 
+  const stageSongsList = (stageSetlist?.setlist_songs || [])
+    .map((row) => getSongObj(row))
+    .filter((s): s is SongItem => Boolean(s));
+  const currentStageSong = stageSongsList[stageSongIndex] || null;
+  const stageActiveKey =
+    currentStageSong && stageTargetKey
+      ? stageTargetKey
+      : currentStageSong?.original_key || "";
+  const stageSteps =
+    currentStageSong && stageTargetKey && currentStageSong.original_key
+      ? getTransposeSteps(currentStageSong.original_key, stageTargetKey)
+      : 0;
+  const stageRenderedLyrics = currentStageSong
+    ? transposeLyrics(currentStageSong.lyrics || "No lyrics available.", stageSteps)
+    : "";
+
   return (
     <div className="min-h-[100dvh] bg-slate-950 text-slate-100 overflow-x-hidden pb-14 selection:bg-indigo-500 selection:text-white">
       <NavbarTopRight />
@@ -406,7 +773,7 @@ export default function SetlistsPage() {
             Setlists & Lineups
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Plan service lineups, assign instruments, arrange song order, and export to Word.
+            Plan service lineups, assign instruments, arrange song order, and launch Tablet Stage Mode.
           </p>
         </div>
 
@@ -595,6 +962,7 @@ export default function SetlistsPage() {
             filteredSetlists.map((setlist) => {
               const isExpanded = expandedSetlist === setlist.id;
               const hasReorder = reorderedIds.includes(setlist.id);
+              const songCount = setlist.setlist_songs?.length || 0;
 
               return (
                 <article
@@ -612,7 +980,7 @@ export default function SetlistsPage() {
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
                         <span>{formatReadableDate(setlist.date)}</span>
                         <span>•</span>
-                        <span>{setlist.setlist_songs?.length || 0} songs</span>
+                        <span>{songCount} songs</span>
                       </div>
                     </div>
 
@@ -669,7 +1037,7 @@ export default function SetlistsPage() {
                                     </div>
 
                                     {song.lyrics && (
-                                      <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm text-slate-200 bg-slate-950/70 p-3 rounded-lg mt-2.5 border border-white/5 leading-relaxed">
+                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-200 bg-slate-950/70 p-3 rounded-lg mt-2.5 border border-white/5 leading-relaxed overflow-x-auto">
                                         {song.lyrics}
                                       </pre>
                                     )}
@@ -705,12 +1073,22 @@ export default function SetlistsPage() {
                       )}
 
                       <div className="flex flex-wrap gap-2.5 pt-1">
+                        {songCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openStageMode(setlist, 0)}
+                            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/25 transition cursor-pointer"
+                          >
+                            Tablet / Stage Mode
+                          </button>
+                        )}
+
                         {hasReorder && (
                           <button
                             type="button"
                             onClick={() => saveSongOrder(setlist)}
                             disabled={savingOrderId === setlist.id}
-                            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
                           >
                             {savingOrderId === setlist.id ? "Saving Order..." : "Save Song Order"}
                           </button>
@@ -719,7 +1097,7 @@ export default function SetlistsPage() {
                         <button
                           type="button"
                           onClick={() => exportSetlistToWord(setlist)}
-                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
                         >
                           Export Word (.docx)
                         </button>
@@ -750,6 +1128,195 @@ export default function SetlistsPage() {
         </section>
       </main>
 
+      {/* Tablet / Stage Mode Modal */}
+      {stageSetlist && currentStageSong && (
+        <div className="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col">
+          <header className="border-b border-white/10 bg-slate-900/95 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs text-indigo-400 font-semibold uppercase tracking-wider">
+                <span>Tablet Stage Mode</span>
+                <span>•</span>
+                <span>
+                  Song {stageSongIndex + 1} of {stageSongsList.length}
+                </span>
+              </div>
+              <h2 className="text-base sm:text-xl font-extrabold text-white truncate">
+                {currentStageSong.title}
+                {stageActiveKey && (
+                  <span className="ml-2 text-xs sm:text-sm font-semibold px-2.5 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-amber-400/30 align-middle">
+                    Key: {stageActiveKey}
+                  </span>
+                )}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setStageWrapLines((prev) => !prev)}
+                className={`px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer ${
+                  stageWrapLines
+                    ? "bg-indigo-600/30 text-indigo-200 border-indigo-400/40"
+                    : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/10"
+                }`}
+                title="Toggle line wrapping"
+              >
+                {stageWrapLines ? "Wrap: ON" : "Wrap: OFF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStageFontSize((s) => Math.max(14, s - 2))}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
+                title="Decrease font size"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => setStageFontSize((s) => Math.min(34, s + 2))}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
+                title="Increase font size"
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                onClick={closeStageMode}
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                Exit Stage
+              </button>
+            </div>
+          </header>
+
+          <div className="border-b border-white/10 bg-slate-900/70 px-3 sm:px-6 py-2.5 space-y-2.5 shrink-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {stageSongsList.map((s, idx) => {
+                const active = idx === stageSongIndex;
+                return (
+                  <button
+                    key={`${s.id}-${idx}`}
+                    type="button"
+                    onClick={() => selectStageSong(idx)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition cursor-pointer ${
+                      active
+                        ? "bg-indigo-600 text-white border-indigo-400"
+                        : "bg-slate-800/90 text-slate-300 border-white/10 hover:bg-slate-700"
+                    }`}
+                  >
+                    #{idx + 1} {s.title}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <span className="text-xs text-slate-400 mr-1 shrink-0">Key:</span>
+                {CHORDS.map((key) => {
+                  const isSelected = stageActiveKey === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        setStageTargetKey(key === currentStageSong.original_key ? null : key)
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer shrink-0 ${
+                        isSelected
+                          ? "bg-indigo-600 text-white border-indigo-400"
+                          : "bg-slate-800 text-slate-200 border-white/10 hover:bg-slate-700"
+                      }`}
+                    >
+                      {key}
+                    </button>
+                  );
+                })}
+                {stageTargetKey && stageTargetKey !== currentStageSong.original_key && (
+                  <button
+                    type="button"
+                    onClick={() => setStageTargetKey(null)}
+                    className="ml-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30 cursor-pointer shrink-0"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAutoScroll((prev) => !prev)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                    autoScroll
+                      ? "bg-emerald-600 text-white border-emerald-400"
+                      : "bg-slate-800 text-slate-200 border-white/10 hover:bg-slate-700"
+                  }`}
+                >
+                  {autoScroll ? "Pause Scroll" : "Auto-Scroll"}
+                </button>
+
+                <select
+                  aria-label="Scroll speed"
+                  value={scrollSpeed}
+                  onChange={(e) => setScrollSpeed(Number(e.target.value))}
+                  className="px-2 py-1 rounded-lg bg-slate-800 border border-white/10 text-xs text-slate-200 focus:outline-none"
+                >
+                  <option value={1}>Slow</option>
+                  <option value={2}>Med</option>
+                  <option value={3}>Fast</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div
+            ref={stageScrollRef}
+            className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 bg-slate-950"
+          >
+            <div className="max-w-4xl mx-auto">
+              <div
+                style={{ fontSize: `${stageFontSize}px`, lineHeight: 1.55 }}
+                className={`font-mono pb-12 ${
+                  stageWrapLines
+                    ? "whitespace-pre-wrap break-words"
+                    : "whitespace-pre overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                }`}
+              >
+                {renderColoredStageLyrics(stageRenderedLyrics)}
+              </div>
+            </div>
+          </div>
+
+          <footer className="border-t border-white/10 bg-slate-900/95 px-3 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              disabled={stageSongIndex === 0}
+              onClick={() => selectStageSong(Math.max(0, stageSongIndex - 1))}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              ← Prev Song
+            </button>
+
+            <span className="text-xs text-slate-400 truncate text-center">
+              {stageSetlist.name || "Setlist"} • {formatReadableDate(stageSetlist.date)}
+            </span>
+
+            <button
+              type="button"
+              disabled={stageSongIndex >= stageSongsList.length - 1}
+              onClick={() =>
+                selectStageSong(Math.min(stageSongsList.length - 1, stageSongIndex + 1))
+              }
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              Next Song →
+            </button>
+          </footer>
+        </div>
+      )}
+
+      {/* Edit Setlist Modal */}
       {editingSetlist && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
           <div className="bg-slate-900 rounded-2xl p-4 sm:p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto shadow-2xl border border-white/15">
@@ -794,14 +1361,14 @@ export default function SetlistsPage() {
               />
               <input
                 type="text"
-                placeholder="Acoustic"
+                placeholder="Acoustic Guitar"
                 value={editAcoustic}
                 onChange={(e) => setEditAcoustic(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
               />
               <input
                 type="text"
-                placeholder="Piano"
+                placeholder="Piano / Keys"
                 value={editPiano}
                 onChange={(e) => setEditPiano(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
