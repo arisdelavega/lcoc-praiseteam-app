@@ -890,7 +890,7 @@ export default function SetlistsPage() {
     : "";
 
   return (
-    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 overflow-x-hidden pb-14 selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 pb-14 selection:bg-indigo-500 selection:text-white">
       <NavbarTopRight />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
@@ -1169,7 +1169,7 @@ export default function SetlistsPage() {
                                 className="rounded-xl bg-slate-800/60 border border-white/10 p-3 sm:p-4"
                               >
                                 <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
+                                  <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
                                         #{idx + 1}
@@ -1185,7 +1185,7 @@ export default function SetlistsPage() {
                                     </div>
 
                                     {song.lyrics && (
-                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-200 bg-slate-950/70 p-3 rounded-lg mt-2.5 border border-white/5 leading-relaxed overflow-x-auto">
+                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-200 bg-slate-950/70 p-3 rounded-lg mt-2.5 border border-white/5 leading-relaxed">
                                         {song.lyrics}
                                       </pre>
                                     )}
@@ -1427,12 +1427,12 @@ export default function SetlistsPage() {
 
           <div
             ref={stageScrollRef}
-            className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 bg-slate-950"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 py-6 bg-slate-950"
           >
             <div className="max-w-4xl mx-auto">
               <div
                 style={{ fontSize: `${stageFontSize}px`, lineHeight: 1.55 }}
-                className={`font-mono pb-12 ${
+                className={`font-mono pb-16 ${
                   stageWrapLines
                     ? "whitespace-pre-wrap break-words"
                     : "whitespace-pre overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
