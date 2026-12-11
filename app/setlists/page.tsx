@@ -30,6 +30,10 @@ type SetlistItem = {
   setlist_songs: SetlistSongRow[];
 };
 
+const CACHE_KEY_SONGS = "lambac_praise_cache_songs_v1";
+const CACHE_KEY_SETLISTS = "lambac_praise_cache_setlists_v1";
+const CACHE_KEY_SYNCED_AT = "lambac_praise_cache_synced_at_v1";
+
 const CHORDS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const ENHARMONIC_EQUIV: Record<string, string> = {
@@ -232,6 +236,20 @@ function formatReadableDate(dateStr: string) {
   });
 }
 
+function formatSyncTime(isoStr: string | null) {
+  if (!isoStr) return "";
+  try {
+    return new Date(isoStr).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
 export default function SetlistsPage() {
   const [songs, setSongs] = useState<SongItem[]>([]);
   const [selectedSongs, setSelectedSongs] = useState<string[]>([]);
@@ -245,6 +263,10 @@ export default function SetlistsPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [songSearch, setSongSearch] = useState("");
   const [setlistSearch, setSetlistSearch] = useState("");
+
+  // Offline / Cache State
+  const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   // Musicians (Create)
   const [drummer, setDrummer] = useState("");
@@ -275,14 +297,57 @@ export default function SetlistsPage() {
   const [stageSongIndex, setStageSongIndex] = useState(0);
   const [stageTargetKey, setStageTargetKey] = useState<string | null>(null);
   const [stageFontSize, setStageFontSize] = useState<number>(18);
-  const [stageWrapLines, setStageWrapLines] = useState<boolean>(false);
+  const [stageWrapLines, setStageWrapLines] = useState<boolean>(true);
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(1);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const wakeLockRef = useRef<any>(null);
 
+  function hydrateFromCache() {
+    try {
+      const cachedSongsRaw = window.localStorage.getItem(CACHE_KEY_SONGS);
+      const cachedSetlistsRaw = window.localStorage.getItem(CACHE_KEY_SETLISTS);
+      const cachedSyncedAt = window.localStorage.getItem(CACHE_KEY_SYNCED_AT);
+
+      if (cachedSongsRaw) {
+        const parsedSongs = JSON.parse(cachedSongsRaw);
+        if (Array.isArray(parsedSongs)) setSongs(parsedSongs);
+      }
+
+      if (cachedSetlistsRaw) {
+        const parsedSetlists = JSON.parse(cachedSetlistsRaw);
+        if (Array.isArray(parsedSetlists)) setSetlists(parsedSetlists);
+      }
+
+      if (cachedSyncedAt) {
+        setLastSyncedAt(cachedSyncedAt);
+      }
+
+      return Boolean(cachedSetlistsRaw);
+    } catch {
+      return false;
+    }
+  }
+
   useEffect(() => {
+    hydrateFromCache();
     loadData();
+
+    const handleOnline = () => {
+      setIsOfflineMode(false);
+      loadData();
+    };
+    const handleOffline = () => {
+      setIsOfflineMode(true);
+      hydrateFromCache();
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, []);
 
   useEffect(() => {
@@ -361,31 +426,79 @@ export default function SetlistsPage() {
 
   async function loadData() {
     setLoading(true);
-    const { data: songData } = await supabase
-      .from("songs")
-      .select("id, title, lyrics, original_key")
-      .order("title", { ascending: true });
-    setSongs(songData || []);
 
-    const { data: setlistData } = await supabase
-      .from("setlists")
-      .select(
-        "id, date, name, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, songs(id, title, lyrics, original_key))"
-      )
-      .order("date", { ascending: false });
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const hasCache = hydrateFromCache();
+      setIsOfflineMode(true);
+      if (!hasCache) {
+        setMessage({
+          type: "error",
+          text: "No internet connection and no offline cached setlists found on this device yet.",
+        });
+      }
+      setLoading(false);
+      return;
+    }
 
-    const normalized = ((setlistData as SetlistItem[]) || []).map((sl) => ({
-      ...sl,
-      setlist_songs: [...(sl.setlist_songs || [])].sort(
-        (a, b) => (a.position ?? 0) - (b.position ?? 0)
-      ),
-    }));
+    try {
+      const [{ data: songData, error: songError }, { data: setlistData, error: setlistError }] =
+        await Promise.all([
+          supabase
+            .from("songs")
+            .select("id, title, lyrics, original_key")
+            .order("title", { ascending: true }),
+          supabase
+            .from("setlists")
+            .select(
+              "id, date, name, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, songs(id, title, lyrics, original_key))"
+            )
+            .order("date", { ascending: false }),
+        ]);
 
-    setSetlists(normalized);
-    setLoading(false);
+      if (songError || setlistError) {
+        throw songError || setlistError;
+      }
+
+      const cleanSongs = songData || [];
+      const normalized = ((setlistData as SetlistItem[]) || []).map((sl) => ({
+        ...sl,
+        setlist_songs: [...(sl.setlist_songs || [])].sort(
+          (a, b) => (a.position ?? 0) - (b.position ?? 0)
+        ),
+      }));
+
+      setSongs(cleanSongs);
+      setSetlists(normalized);
+      setIsOfflineMode(false);
+
+      const nowIso = new Date().toISOString();
+      setLastSyncedAt(nowIso);
+      try {
+        window.localStorage.setItem(CACHE_KEY_SONGS, JSON.stringify(cleanSongs));
+        window.localStorage.setItem(CACHE_KEY_SETLISTS, JSON.stringify(normalized));
+        window.localStorage.setItem(CACHE_KEY_SYNCED_AT, nowIso);
+      } catch {
+        // Ignore storage quota issues
+      }
+    } catch {
+      const hasCache = hydrateFromCache();
+      setIsOfflineMode(true);
+      if (!hasCache) {
+        setMessage({
+          type: "error",
+          text: "Unable to connect to server and no cached setlists found.",
+        });
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function createSetlist() {
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Cannot create setlist while offline." });
+      return;
+    }
     if (!name.trim() && !date) {
       setMessage({ type: "error", text: "Please enter a setlist name or date." });
       return;
@@ -441,6 +554,10 @@ export default function SetlistsPage() {
   }
 
   async function deleteSetlist(id: string) {
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Cannot delete setlist while offline." });
+      return;
+    }
     if (!window.confirm("Are you sure you want to delete this setlist?")) return;
     const { error } = await supabase.from("setlists").delete().eq("id", id);
     if (error) {
@@ -453,6 +570,10 @@ export default function SetlistsPage() {
   }
 
   function openEditModal(setlist: SetlistItem) {
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Editing is disabled while offline." });
+      return;
+    }
     setEditingSetlist(setlist);
     setEditName(setlist.name || "");
     setEditDate(setlist.date || "");
@@ -469,6 +590,10 @@ export default function SetlistsPage() {
 
   async function saveEdit() {
     if (!editingSetlist) return;
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Cannot save changes while offline." });
+      return;
+    }
     setSavingEdit(true);
     setMessage(null);
 
@@ -533,6 +658,10 @@ export default function SetlistsPage() {
   }
 
   async function saveSongOrder(setlist: SetlistItem) {
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Cannot save song order while offline." });
+      return;
+    }
     setSavingOrderId(setlist.id);
     setMessage(null);
 
@@ -777,6 +906,25 @@ export default function SetlistsPage() {
           </p>
         </div>
 
+        {isOfflineMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm px-4 py-3 rounded-xl border bg-amber-500/10 text-amber-200 border-amber-400/30">
+            <div className="flex items-center gap-2 font-medium">
+              <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span>
+                Offline Mode • Showing Cached Setlists
+                {lastSyncedAt ? ` (Last synced: ${formatSyncTime(lastSyncedAt)})` : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-xs font-semibold cursor-pointer"
+            >
+              Retry Sync
+            </button>
+          </div>
+        )}
+
         {message && (
           <div
             className={`text-xs sm:text-sm px-4 py-3 rounded-xl border ${
@@ -929,10 +1077,10 @@ export default function SetlistsPage() {
           <button
             type="button"
             onClick={createSetlist}
-            disabled={savingCreate}
+            disabled={savingCreate || isOfflineMode}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer"
           >
-            {savingCreate ? "Saving Setlist..." : "Save Setlist"}
+            {savingCreate ? "Saving Setlist..." : isOfflineMode ? "Offline (Read-Only)" : "Save Setlist"}
           </button>
         </section>
 
@@ -1046,7 +1194,7 @@ export default function SetlistsPage() {
                                   <div className="flex flex-col gap-1 shrink-0">
                                     <button
                                       type="button"
-                                      disabled={idx === 0}
+                                      disabled={idx === 0 || isOfflineMode}
                                       onClick={() => moveSong(setlist.id, idx, "up")}
                                       aria-label="Move song up"
                                       className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-30 text-xs font-bold transition cursor-pointer"
@@ -1055,7 +1203,7 @@ export default function SetlistsPage() {
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={idx === setlist.setlist_songs.length - 1}
+                                      disabled={idx === setlist.setlist_songs.length - 1 || isOfflineMode}
                                       onClick={() => moveSong(setlist.id, idx, "down")}
                                       aria-label="Move song down"
                                       className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-30 text-xs font-bold transition cursor-pointer"
@@ -1083,7 +1231,7 @@ export default function SetlistsPage() {
                           </button>
                         )}
 
-                        {hasReorder && (
+                        {hasReorder && !isOfflineMode && (
                           <button
                             type="button"
                             onClick={() => saveSongOrder(setlist)}
@@ -1108,15 +1256,17 @@ export default function SetlistsPage() {
                   <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-white/10">
                     <button
                       type="button"
+                      disabled={isOfflineMode}
                       onClick={() => openEditModal(setlist)}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-40 text-amber-300 border border-amber-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
+                      disabled={isOfflineMode}
                       onClick={() => deleteSetlist(setlist.id)}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 text-rose-300 border border-rose-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
                     >
                       Delete
                     </button>
@@ -1133,12 +1283,17 @@ export default function SetlistsPage() {
         <div className="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col">
           <header className="border-b border-white/10 bg-slate-900/95 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-indigo-400 font-semibold uppercase tracking-wider">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-400 font-semibold uppercase tracking-wider">
                 <span>Tablet Stage Mode</span>
                 <span>•</span>
                 <span>
                   Song {stageSongIndex + 1} of {stageSongsList.length}
                 </span>
+                {isOfflineMode && (
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] normal-case">
+                    Offline Cached
+                  </span>
+                )}
               </div>
               <h2 className="text-base sm:text-xl font-extrabold text-white truncate">
                 {currentStageSong.title}
@@ -1190,7 +1345,7 @@ export default function SetlistsPage() {
           </header>
 
           <div className="border-b border-white/10 bg-slate-900/70 px-3 sm:px-6 py-2.5 space-y-2.5 shrink-0">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex items-center gap-1.5 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {stageSongsList.map((s, idx) => {
                 const active = idx === stageSongIndex;
                 return (
@@ -1211,7 +1366,7 @@ export default function SetlistsPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex items-center gap-1 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <span className="text-xs text-slate-400 mr-1 shrink-0">Key:</span>
                 {CHORDS.map((key) => {
                   const isSelected = stageActiveKey === key;
@@ -1288,17 +1443,17 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          <footer className="border-t border-white/10 bg-slate-900/95 px-3 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+          <footer className="border-t border-white/10 bg-slate-900/95 px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               disabled={stageSongIndex === 0}
               onClick={() => selectStageSong(Math.max(0, stageSongIndex - 1))}
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
+              className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-white/10 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              ← Prev Song
+              ← Prev
             </button>
 
-            <span className="text-xs text-slate-400 truncate text-center">
+            <span className="text-[11px] sm:text-xs text-slate-400 truncate text-center min-w-0">
               {stageSetlist.name || "Setlist"} • {formatReadableDate(stageSetlist.date)}
             </span>
 
@@ -1308,9 +1463,9 @@ export default function SetlistsPage() {
               onClick={() =>
                 selectStageSong(Math.min(stageSongsList.length - 1, stageSongIndex + 1))
               }
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white text-xs sm:text-sm font-bold cursor-pointer"
+              className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Next Song →
+              Next →
             </button>
           </footer>
         </div>
