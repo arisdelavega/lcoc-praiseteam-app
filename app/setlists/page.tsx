@@ -142,7 +142,7 @@ function renderColoredStageLyrics(lyricsText: string) {
 
     if (isSectionHeaderLine(line)) {
       return (
-        <div key={lineIdx} className="text-cyan-300 font-bold tracking-wide">
+        <div key={lineIdx} className="text-emerald-300 font-bold tracking-wide">
           {line}
         </div>
       );
@@ -153,7 +153,7 @@ function renderColoredStageLyrics(lyricsText: string) {
       if (prefixMatch) {
         return (
           <div key={lineIdx} className="font-bold">
-            <span className="text-cyan-300">{prefixMatch[1]}</span>
+            <span className="text-emerald-300">{prefixMatch[1]}</span>
             <span className="text-amber-300">{prefixMatch[2]}</span>
           </div>
         );
@@ -167,7 +167,7 @@ function renderColoredStageLyrics(lyricsText: string) {
     }
 
     return (
-      <div key={lineIdx} className="text-slate-100">
+      <div key={lineIdx} className="text-amber-50/95">
         {line}
       </div>
     );
@@ -890,24 +890,25 @@ export default function SetlistsPage() {
     : "";
 
   return (
-    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 pb-14 selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] bg-gradient-to-b from-[#090d16] via-[#120d17] to-[#070b12] text-slate-100 pb-14 selection:bg-amber-500 selection:text-slate-950">
       <NavbarTopRight />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
         <div>
-          <span className="inline-block text-xs font-medium text-indigo-400 uppercase tracking-wider mb-1">
-            Worship Lineup
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1">
+            <span>🎄</span>
+            <span>Worship Lineup • Christmas Edition</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            Setlists & Lineups
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
+            Setlists &amp; Lineups
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
             Plan service lineups, assign instruments, arrange song order, and launch Tablet Stage Mode.
           </p>
         </div>
 
         {isOfflineMode && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm px-4 py-3 rounded-xl border bg-amber-500/10 text-amber-200 border-amber-400/30">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm px-4 py-3 rounded-xl border bg-amber-500/15 text-amber-200 border-amber-400/35">
             <div className="flex items-center gap-2 font-medium">
               <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
               <span>
@@ -929,42 +930,45 @@ export default function SetlistsPage() {
           <div
             className={`text-xs sm:text-sm px-4 py-3 rounded-xl border ${
               message.type === "success"
-                ? "bg-emerald-500/10 text-emerald-300 border-emerald-400/30"
-                : "bg-rose-500/10 text-rose-300 border-rose-400/30"
+                ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
+                : "bg-rose-500/15 text-rose-200 border-rose-400/35"
             }`}
           >
             {message.text}
           </div>
         )}
 
-        <section className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-6 shadow-xl backdrop-blur-md">
-          <h2 className="text-base sm:text-lg font-bold text-white mb-4">Create New Setlist</h2>
+        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
+          <h2 className="text-base sm:text-lg font-bold text-amber-200 mb-4 flex items-center gap-2">
+            <span>✨</span>
+            <span>Create New Setlist</span>
+          </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Service Date</label>
+              <label className="block text-xs font-medium text-amber-200/80 mb-1">Service Date</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Setlist Title</label>
+              <label className="block text-xs font-medium text-amber-200/80 mb-1">Setlist Title</label>
               <input
                 type="text"
-                placeholder="e.g. Sunday Morning Worship"
+                placeholder="e.g. Christmas Sunday Worship"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
             </div>
           </div>
 
           <div className="mb-4">
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
               Musicians Assigned
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
@@ -973,49 +977,49 @@ export default function SetlistsPage() {
                 placeholder="Drummer"
                 value={drummer}
                 onChange={(e) => setDrummer(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Electric Guitar"
                 value={guitar}
                 onChange={(e) => setGuitar(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Acoustic Guitar"
                 value={acoustic}
                 onChange={(e) => setAcoustic(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Piano / Keys"
                 value={piano}
                 onChange={(e) => setPiano(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Bass"
                 value={bass}
                 onChange={(e) => setBass(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
             </div>
           </div>
 
           <div className="mb-4">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-slate-400">
+              <label className="text-xs font-medium text-amber-200/80">
                 Select Songs ({selectedSongs.length} selected)
               </label>
               {selectedSongs.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedSongs([])}
-                  className="text-xs text-rose-400 hover:underline cursor-pointer"
+                  className="text-xs text-rose-300 hover:underline cursor-pointer"
                 >
                   Clear selection
                 </button>
@@ -1027,10 +1031,10 @@ export default function SetlistsPage() {
               placeholder="Search songs by title..."
               value={songSearch}
               onChange={(e) => setSongSearch(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 mb-2 focus:outline-none focus:border-indigo-400"
+              className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 mb-2 focus:outline-none focus:border-amber-400"
             />
 
-            <div className="max-h-48 overflow-y-auto rounded-xl border border-white/10 bg-slate-950/60 p-2 space-y-1">
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/70 p-2 space-y-1">
               {filteredSongs.length === 0 ? (
                 <p className="text-xs text-slate-500 py-3 text-center">No matching songs found.</p>
               ) : (
@@ -1041,7 +1045,7 @@ export default function SetlistsPage() {
                       key={song.id}
                       className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
                         checked
-                          ? "bg-indigo-500/20 text-indigo-200 border border-indigo-400/30"
+                          ? "bg-amber-500/20 text-amber-100 border border-amber-400/40"
                           : "hover:bg-white/5 text-slate-200"
                       }`}
                     >
@@ -1058,12 +1062,12 @@ export default function SetlistsPage() {
                               setSelectedSongs((prev) => prev.filter((id) => id !== song.id));
                             }
                           }}
-                          className="w-4 h-4 rounded accent-indigo-500 shrink-0"
+                          className="w-4 h-4 rounded accent-amber-500 shrink-0"
                         />
                         <span className="truncate font-medium">{song.title}</span>
                       </span>
                       {song.original_key && (
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-white/10 shrink-0">
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-400/20 shrink-0">
                           Key: {song.original_key}
                         </span>
                       )}
@@ -1078,7 +1082,7 @@ export default function SetlistsPage() {
             type="button"
             onClick={createSetlist}
             disabled={savingCreate || isOfflineMode}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer"
+            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-amber-900/30 transition cursor-pointer"
           >
             {savingCreate ? "Saving Setlist..." : isOfflineMode ? "Offline (Read-Only)" : "Save Setlist"}
           </button>
@@ -1086,24 +1090,25 @@ export default function SetlistsPage() {
 
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-lg sm:text-xl font-bold text-white">
-              Saved Setlists ({filteredSetlists.length})
+            <h2 className="text-lg sm:text-xl font-bold text-amber-200 flex items-center gap-2">
+              <span>🎄</span>
+              <span>Saved Setlists ({filteredSetlists.length})</span>
             </h2>
             <input
               type="text"
               placeholder="Filter setlists by title, date, or musician..."
               value={setlistSearch}
               onChange={(e) => setSetlistSearch(e.target.value)}
-              className="w-full sm:w-72 px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+              className="w-full sm:w-72 px-3 py-2 rounded-xl bg-slate-900 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
             />
           </div>
 
           {loading ? (
-            <div className="rounded-2xl bg-slate-900/70 border border-white/10 p-8 text-center text-sm text-slate-400 animate-pulse">
-              Loading setlists...
+            <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-amber-200/80 animate-pulse">
+              ✨ Loading setlists...
             </div>
           ) : filteredSetlists.length === 0 ? (
-            <div className="rounded-2xl bg-slate-900/70 border border-white/10 p-8 text-center text-sm text-slate-400">
+            <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-slate-300">
               No setlists found.
             </div>
           ) : (
@@ -1115,14 +1120,14 @@ export default function SetlistsPage() {
               return (
                 <article
                   key={setlist.id}
-                  className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-6 shadow-lg backdrop-blur-md transition"
+                  className="rounded-2xl bg-slate-900/85 border border-amber-400/20 hover:border-amber-400/40 p-4 sm:p-6 shadow-lg backdrop-blur-md transition"
                 >
                   <div
                     onClick={() => setExpandedSetlist(isExpanded ? null : setlist.id)}
                     className="flex items-start justify-between gap-3 cursor-pointer select-none"
                   >
                     <div className="min-w-0">
-                      <h3 className="text-base sm:text-lg font-bold text-indigo-300 truncate">
+                      <h3 className="text-base sm:text-lg font-bold text-amber-200 truncate">
                         {setlist.name || "Untitled Setlist"}
                       </h3>
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
@@ -1132,13 +1137,13 @@ export default function SetlistsPage() {
                       </div>
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-white/10 text-xs text-slate-300 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-amber-400/20 text-xs text-amber-200 shrink-0">
                       {isExpanded ? "Hide ▲" : "View ▼"}
                     </span>
                   </div>
 
                   {isExpanded && (
-                    <div className="mt-4 pt-4 border-t border-white/10 space-y-4">
+                    <div className="mt-4 pt-4 border-t border-amber-400/15 space-y-4">
                       <div className="flex flex-wrap gap-2 text-xs">
                         {[
                           { label: "Guitar", val: setlist.guitar },
@@ -1151,7 +1156,7 @@ export default function SetlistsPage() {
                             key={m.label}
                             className="px-2.5 py-1 rounded-lg bg-slate-800/90 border border-white/10 text-slate-200"
                           >
-                            <span className="text-slate-400">{m.label}:</span>{" "}
+                            <span className="text-amber-300/80">{m.label}:</span>{" "}
                             <span className="font-semibold">{m.val || "—"}</span>
                           </span>
                         ))}
@@ -1166,26 +1171,26 @@ export default function SetlistsPage() {
                             return (
                               <li
                                 key={`${s.song_id}-${idx}`}
-                                className="rounded-xl bg-slate-800/60 border border-white/10 p-3 sm:p-4"
+                                className="rounded-xl bg-slate-800/65 border border-white/10 p-3 sm:p-4"
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35">
                                         #{idx + 1}
                                       </span>
                                       <p className="font-semibold text-sm sm:text-base text-white">
                                         {song.title}
                                       </p>
                                       {song.original_key && (
-                                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-900 text-amber-300 border border-amber-400/20">
+                                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-900 text-amber-300 border border-amber-400/25">
                                           Key: {song.original_key}
                                         </span>
                                       )}
                                     </div>
 
                                     {song.lyrics && (
-                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-200 bg-slate-950/70 p-3 rounded-lg mt-2.5 border border-white/5 leading-relaxed">
+                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-amber-50/90 bg-slate-950/75 p-3 rounded-lg mt-2.5 border border-amber-400/10 leading-relaxed">
                                         {song.lyrics}
                                       </pre>
                                     )}
@@ -1225,9 +1230,9 @@ export default function SetlistsPage() {
                           <button
                             type="button"
                             onClick={() => openStageMode(setlist, 0)}
-                            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/25 transition cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 text-white text-xs sm:text-sm font-semibold shadow-md shadow-amber-950/40 transition cursor-pointer"
                           >
-                            Tablet / Stage Mode
+                            🎄 Tablet / Stage Mode
                           </button>
                         )}
 
@@ -1236,7 +1241,7 @@ export default function SetlistsPage() {
                             type="button"
                             onClick={() => saveSongOrder(setlist)}
                             disabled={savingOrderId === setlist.id}
-                            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-bold transition cursor-pointer"
                           >
                             {savingOrderId === setlist.id ? "Saving Order..." : "Save Song Order"}
                           </button>
@@ -1280,11 +1285,11 @@ export default function SetlistsPage() {
 
       {/* Tablet / Stage Mode Modal */}
       {stageSetlist && currentStageSong && (
-        <div className="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col">
-          <header className="border-b border-white/10 bg-slate-900/95 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="fixed inset-0 z-50 bg-[#070b12] text-slate-100 flex flex-col">
+          <header className="border-b border-amber-400/20 bg-slate-900/95 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-400 font-semibold uppercase tracking-wider">
-                <span>Tablet Stage Mode</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-amber-300 font-semibold uppercase tracking-wider">
+                <span>🎄 Tablet Stage Mode</span>
                 <span>•</span>
                 <span>
                   Song {stageSongIndex + 1} of {stageSongsList.length}
@@ -1298,7 +1303,7 @@ export default function SetlistsPage() {
               <h2 className="text-base sm:text-xl font-extrabold text-white truncate">
                 {currentStageSong.title}
                 {stageActiveKey && (
-                  <span className="ml-2 text-xs sm:text-sm font-semibold px-2.5 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-amber-400/30 align-middle">
+                  <span className="ml-2 text-xs sm:text-sm font-semibold px-2.5 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-amber-400/35 align-middle">
                     Key: {stageActiveKey}
                   </span>
                 )}
@@ -1311,7 +1316,7 @@ export default function SetlistsPage() {
                 onClick={() => setStageWrapLines((prev) => !prev)}
                 className={`px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer ${
                   stageWrapLines
-                    ? "bg-indigo-600/30 text-indigo-200 border-indigo-400/40"
+                    ? "bg-amber-500/25 text-amber-200 border-amber-400/45"
                     : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/10"
                 }`}
                 title="Toggle line wrapping"
@@ -1337,14 +1342,14 @@ export default function SetlistsPage() {
               <button
                 type="button"
                 onClick={closeStageMode}
-                className="px-3.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 Exit Stage
               </button>
             </div>
           </header>
 
-          <div className="border-b border-white/10 bg-slate-900/70 px-3 sm:px-6 py-2.5 space-y-2.5 shrink-0">
+          <div className="border-b border-amber-400/15 bg-slate-900/75 px-3 sm:px-6 py-2.5 space-y-2.5 shrink-0">
             <div className="flex items-center gap-1.5 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {stageSongsList.map((s, idx) => {
                 const active = idx === stageSongIndex;
@@ -1355,7 +1360,7 @@ export default function SetlistsPage() {
                     onClick={() => selectStageSong(idx)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition cursor-pointer ${
                       active
-                        ? "bg-indigo-600 text-white border-indigo-400"
+                        ? "bg-amber-500 text-slate-950 border-amber-300"
                         : "bg-slate-800/90 text-slate-300 border-white/10 hover:bg-slate-700"
                     }`}
                   >
@@ -1367,7 +1372,7 @@ export default function SetlistsPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <span className="text-xs text-slate-400 mr-1 shrink-0">Key:</span>
+                <span className="text-xs text-amber-200/80 mr-1 shrink-0">Key:</span>
                 {CHORDS.map((key) => {
                   const isSelected = stageActiveKey === key;
                   return (
@@ -1379,7 +1384,7 @@ export default function SetlistsPage() {
                       }
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer shrink-0 ${
                         isSelected
-                          ? "bg-indigo-600 text-white border-indigo-400"
+                          ? "bg-amber-500 text-slate-950 border-amber-300"
                           : "bg-slate-800 text-slate-200 border-white/10 hover:bg-slate-700"
                       }`}
                     >
@@ -1427,7 +1432,7 @@ export default function SetlistsPage() {
 
           <div
             ref={stageScrollRef}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 py-6 bg-slate-950"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 py-6 bg-[#070b12]"
           >
             <div className="max-w-4xl mx-auto">
               <div
@@ -1443,7 +1448,7 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          <footer className="border-t border-white/10 bg-slate-900/95 px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 shrink-0">
+          <footer className="border-t border-amber-400/20 bg-slate-900/95 px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               disabled={stageSongIndex === 0}
@@ -1453,7 +1458,7 @@ export default function SetlistsPage() {
               ← Prev
             </button>
 
-            <span className="text-[11px] sm:text-xs text-slate-400 truncate text-center min-w-0">
+            <span className="text-[11px] sm:text-xs text-amber-200/75 truncate text-center min-w-0">
               {stageSetlist.name || "Setlist"} • {formatReadableDate(stageSetlist.date)}
             </span>
 
@@ -1463,7 +1468,7 @@ export default function SetlistsPage() {
               onClick={() =>
                 selectStageSong(Math.min(stageSongsList.length - 1, stageSongIndex + 1))
               }
-              className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-35 text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Next →
             </button>
@@ -1474,27 +1479,29 @@ export default function SetlistsPage() {
       {/* Edit Setlist Modal */}
       {editingSetlist && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
-          <div className="bg-slate-900 rounded-2xl p-4 sm:p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto shadow-2xl border border-white/15">
-            <h2 className="text-lg sm:text-xl font-bold mb-4 text-white">Edit Setlist</h2>
+          <div className="bg-slate-900 rounded-2xl p-4 sm:p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto shadow-2xl border border-amber-400/25">
+            <h2 className="text-lg sm:text-xl font-bold mb-4 text-amber-200">
+              ✨ Edit Setlist
+            </h2>
 
             <div className="space-y-2.5 mb-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Date</label>
+                <label className="block text-xs text-amber-200/80 mb-1">Date</label>
                 <input
                   type="date"
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Setlist Name</label>
+                <label className="block text-xs text-amber-200/80 mb-1">Setlist Name</label>
                 <input
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
             </div>
@@ -1505,35 +1512,35 @@ export default function SetlistsPage() {
                 placeholder="Drummer"
                 value={editDrummer}
                 onChange={(e) => setEditDrummer(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Guitar"
                 value={editGuitar}
                 onChange={(e) => setEditGuitar(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Acoustic Guitar"
                 value={editAcoustic}
                 onChange={(e) => setEditAcoustic(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Piano / Keys"
                 value={editPiano}
                 onChange={(e) => setEditPiano(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 placeholder="Bass"
                 value={editBass}
                 onChange={(e) => setEditBass(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
             </div>
 
@@ -1542,10 +1549,10 @@ export default function SetlistsPage() {
               placeholder="Search songs..."
               value={editSongSearch}
               onChange={(e) => setEditSongSearch(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white mb-2 focus:outline-none focus:border-indigo-400"
+              className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-sm text-white mb-2 focus:outline-none focus:border-amber-400"
             />
 
-            <div className="max-h-44 overflow-y-auto rounded-xl border border-white/10 bg-slate-950/60 p-2 mb-4 space-y-1">
+            <div className="max-h-44 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/65 p-2 mb-4 space-y-1">
               {filteredEditSongs.map((song) => {
                 const checked = editSelectedSongs.includes(song.id);
                 return (
@@ -1565,7 +1572,7 @@ export default function SetlistsPage() {
                           setEditSelectedSongs((prev) => prev.filter((id) => id !== song.id));
                         }
                       }}
-                      className="w-4 h-4 rounded accent-indigo-500"
+                      className="w-4 h-4 rounded accent-amber-500"
                     />
                     <span className="truncate">{song.title}</span>
                   </label>
@@ -1585,7 +1592,7 @@ export default function SetlistsPage() {
                 type="button"
                 onClick={saveEdit}
                 disabled={savingEdit}
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
               >
                 {savingEdit ? "Saving..." : "Save Changes"}
               </button>

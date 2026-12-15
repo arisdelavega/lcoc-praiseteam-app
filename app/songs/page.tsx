@@ -211,44 +211,45 @@ export default function SongsPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 overflow-x-hidden pb-14 selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] bg-gradient-to-b from-[#090d16] via-[#120d17] to-[#070b12] text-slate-100 overflow-x-hidden pb-14 selection:bg-amber-500 selection:text-slate-950">
       <NavbarTopRight />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-6">
         {/* Header */}
         <div>
-          <span className="inline-block text-xs font-medium text-indigo-400 uppercase tracking-wider mb-1">
-            Worship Repertoire
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1">
+            <span>🎄</span>
+            <span>Worship Repertoire • Christmas Edition</span>
           </span>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
               Song Bank
             </h1>
-            <span className="text-xs sm:text-sm text-slate-400">
+            <span className="text-xs sm:text-sm text-amber-200/80 font-medium">
               {filteredSongs.length} {filteredSongs.length === 1 ? "song" : "songs"}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Search songs, view lyrics and chords, and transpose to your preferred key.
+          <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
+            Search Christmas &amp; worship songs, view lyrics and chords, and transpose to your preferred key.
           </p>
         </div>
 
         {/* Search & Category Filter */}
-        <section className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-5 shadow-xl backdrop-blur-md space-y-3">
+        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-5 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md space-y-3">
           <div className="relative">
             <input
               type="text"
               placeholder="Search title, artist, category, or key..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+              className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm("")}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 text-xs cursor-pointer"
               >
                 ✕
               </button>
@@ -260,9 +261,9 @@ export default function SongsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedCategory("ALL")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                   selectedCategory === "ALL"
-                    ? "bg-indigo-600 text-white border-indigo-500"
+                    ? "bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 text-white border-amber-300/50 shadow-sm"
                     : "bg-slate-800/80 text-slate-300 border-white/10 hover:bg-slate-700"
                 }`}
               >
@@ -273,9 +274,9 @@ export default function SongsPage() {
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     selectedCategory === cat
-                      ? "bg-indigo-600 text-white border-indigo-500"
+                      ? "bg-amber-500 text-slate-950 border-amber-300 shadow-sm"
                       : "bg-slate-800/80 text-slate-300 border-white/10 hover:bg-slate-700"
                   }`}
                 >
@@ -288,15 +289,15 @@ export default function SongsPage() {
 
         {/* Songs List */}
         {loading ? (
-          <div className="rounded-2xl bg-slate-900/70 border border-white/10 p-8 text-center text-sm text-slate-400 animate-pulse">
-            Loading songs...
+          <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-amber-200/80 animate-pulse">
+            ✨ Loading songs...
           </div>
         ) : errorMsg ? (
-          <div className="rounded-2xl bg-rose-500/10 border border-rose-400/30 p-6 text-center text-sm text-rose-300">
+          <div className="rounded-2xl bg-rose-500/15 border border-rose-400/35 p-6 text-center text-sm text-rose-200">
             {errorMsg}
           </div>
         ) : filteredSongs.length === 0 ? (
-          <div className="rounded-2xl bg-slate-900/70 border border-white/10 p-8 text-center text-sm text-slate-400">
+          <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-slate-300">
             No songs match your search.
           </div>
         ) : (
@@ -312,7 +313,7 @@ export default function SongsPage() {
               return (
                 <article
                   key={song.id}
-                  className="rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg backdrop-blur-md overflow-hidden transition"
+                  className="rounded-2xl bg-slate-900/85 border border-amber-400/20 hover:border-amber-400/40 shadow-lg backdrop-blur-md overflow-hidden transition"
                 >
                   <button
                     type="button"
@@ -322,7 +323,7 @@ export default function SongsPage() {
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-sm sm:text-lg text-indigo-300 truncate">
+                        <span className="font-bold text-sm sm:text-lg text-amber-200 truncate">
                           {song.title}
                         </span>
                         {song.original_key && (
@@ -338,24 +339,24 @@ export default function SongsPage() {
                       )}
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-white/10 text-xs text-slate-300 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-amber-400/20 text-xs text-amber-200 shrink-0">
                       {isOpen ? "Hide ▲" : "Open ▼"}
                     </span>
                   </button>
 
                   {isOpen && (
-                    <div className="px-4 sm:px-5 py-4 border-t border-white/10 space-y-4 bg-slate-950/30">
+                    <div className="px-4 sm:px-5 py-4 border-t border-amber-400/15 space-y-4 bg-slate-950/35">
                       {/* Metadata Badges */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                         <div className="flex flex-wrap gap-2">
                           {song.artist && (
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-white/10">
-                              Artist: <strong className="text-slate-200">{song.artist}</strong>
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-800/85 border border-white/10">
+                              Artist: <strong className="text-amber-100">{song.artist}</strong>
                             </span>
                           )}
                           {song.category && (
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-white/10">
-                              Category: <strong className="text-slate-200">{song.category}</strong>
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-800/85 border border-white/10">
+                              Category: <strong className="text-amber-100">{song.category}</strong>
                             </span>
                           )}
                         </div>
@@ -374,10 +375,10 @@ export default function SongsPage() {
                       {/* Transpose Key Selector */}
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-300">
+                          <span className="text-xs font-semibold text-amber-200/90">
                             Transpose Key{" "}
                             {activeKey && (
-                              <span className="text-indigo-400 ml-1">
+                              <span className="text-emerald-300 ml-1">
                                 ({activeKey}
                                 {steps > 0 ? ` • +${steps} semitone${steps > 1 ? "s" : ""}` : ""})
                               </span>
@@ -396,9 +397,9 @@ export default function SongsPage() {
                                 onClick={() =>
                                   setTargetKey(key === song.original_key ? null : key)
                                 }
-                                className={`h-10 rounded-xl border text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center justify-center relative ${
+                                className={`h-10 rounded-xl border text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center relative ${
                                   isSelected
-                                    ? "bg-indigo-600 text-white border-indigo-400 shadow-md shadow-indigo-600/25"
+                                    ? "bg-amber-500 text-slate-950 border-amber-300 shadow-md shadow-amber-900/35"
                                     : "bg-slate-800/90 text-slate-200 border-white/10 hover:bg-slate-700"
                                 }`}
                               >
@@ -406,7 +407,7 @@ export default function SongsPage() {
                                 {isOriginal && !isSelected && (
                                   <span
                                     title="Original Key"
-                                    className="w-1.5 h-1.5 rounded-full bg-amber-400 absolute top-1 right-1"
+                                    className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1"
                                   />
                                 )}
                               </button>
@@ -416,7 +417,7 @@ export default function SongsPage() {
                       </div>
 
                       {/* Lyrics & Chords Display */}
-                      <pre className="whitespace-pre font-mono text-xs sm:text-sm leading-relaxed p-3.5 sm:p-4 rounded-xl bg-slate-950 text-slate-100 border border-white/10 overflow-x-auto">
+                      <pre className="whitespace-pre font-mono text-xs sm:text-sm leading-relaxed p-3.5 sm:p-4 rounded-xl bg-[#070b12] text-amber-50/95 border border-amber-400/15 overflow-x-auto">
                         {transposeLyrics(song.lyrics || "No lyrics available.", steps)}
                       </pre>
                     </div>

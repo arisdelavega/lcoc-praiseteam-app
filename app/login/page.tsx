@@ -91,40 +91,51 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden px-4 py-8 text-slate-100 selection:bg-indigo-500 selection:text-white">
+    <div className="relative min-h-[100dvh] flex items-center justify-center bg-[#090d16] overflow-hidden px-4 py-8 text-slate-100 selection:bg-amber-500 selection:text-slate-950">
       {/* 2x2 Background Photo Grid */}
       <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-0 pointer-events-none">
-        <img src="/1.png" alt="bg1" className="w-full h-full object-cover opacity-35" />
-        <img src="/2.png" alt="bg2" className="w-full h-full object-cover opacity-35" />
-        <img src="/3.png" alt="bg3" className="w-full h-full object-cover opacity-35" />
-        <img src="/4.png" alt="bg4" className="w-full h-full object-cover opacity-35" />
+        <img src="/1.png" alt="bg1" className="w-full h-full object-cover opacity-30" />
+        <img src="/2.png" alt="bg2" className="w-full h-full object-cover opacity-30" />
+        <img src="/3.png" alt="bg3" className="w-full h-full object-cover opacity-30" />
+        <img src="/4.png" alt="bg4" className="w-full h-full object-cover opacity-30" />
       </div>
 
-      {/* Dark Slate / Indigo Gradient Overlay */}
-      <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/80 to-indigo-950/85 pointer-events-none" />
+      {/* Festive Midnight / Crimson / Emerald Gradient Overlay */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#090d16]/80 via-[#150c18]/85 to-[#070b12]/92 pointer-events-none" />
+
+      {/* Warm Christmas Ambient Glows */}
+      <div
+        className="absolute -top-24 left-1/2 -translate-x-1/2 w-[460px] h-[220px] rounded-full bg-amber-500/15 blur-[110px] pointer-events-none"
+        aria-hidden="true"
+      />
+      <div
+        className="absolute bottom-0 right-0 w-[300px] h-[300px] rounded-full bg-emerald-600/10 blur-[120px] pointer-events-none"
+        aria-hidden="true"
+      />
 
       {/* Top Logo */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 rounded-2xl bg-slate-900/75 border border-white/10 p-2 backdrop-blur-md shadow-lg">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 rounded-2xl bg-slate-950/80 border border-amber-400/30 p-2 backdrop-blur-md shadow-[0_8px_25px_rgba(0,0,0,0.5)]">
         <img src="/logo.png" alt="Logo" className="w-11 h-11 sm:w-14 sm:h-14 object-contain" />
       </div>
 
-      {/* Glassmorphism Login Card */}
-      <div className="relative z-10 w-full max-w-md rounded-3xl bg-slate-900/85 border border-white/15 backdrop-blur-xl shadow-2xl p-6 sm:p-8">
+      {/* Glassmorphism Christmas Login Card */}
+      <div className="relative z-10 w-full max-w-md rounded-3xl bg-slate-900/88 border border-amber-400/25 backdrop-blur-xl shadow-[0_15px_50px_rgba(0,0,0,0.65)] p-6 sm:p-8">
         <div className="text-center mb-6">
-          <span className="inline-block text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1">
-            Lambac Praise Team
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30 mb-2">
+            <span>🎄</span>
+            <span>Lambac Praise Team</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
             Team Portal Login
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-300/80 mt-1">
             Sign in to manage setlists, songs, and team schedules.
           </p>
         </div>
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-amber-200/85 mb-1.5">
               Email Address
             </label>
             <input
@@ -136,12 +147,12 @@ export default function LoginPage() {
                 setMessage(null);
               }}
               placeholder="name@example.com"
-              className="w-full px-4 py-3 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition"
+              className="w-full px-4 py-3 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-amber-200/85 mb-1.5">
               Password
             </label>
             <input
@@ -156,7 +167,7 @@ export default function LoginPage() {
                 if (e.key === "Enter") handleLogin();
               }}
               placeholder="Enter your password"
-              className="w-full px-4 py-3 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition"
+              className="w-full px-4 py-3 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition"
             />
           </div>
 
@@ -165,7 +176,7 @@ export default function LoginPage() {
               type="button"
               onClick={handleLogin}
               disabled={isBusy}
-              className="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white py-3 px-4 rounded-xl transition text-sm sm:text-base font-semibold shadow-lg shadow-indigo-600/25 cursor-pointer"
+              className="flex-1 bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:brightness-110 disabled:opacity-50 text-white py-3 px-4 rounded-xl transition text-sm sm:text-base font-semibold shadow-lg shadow-amber-950/40 cursor-pointer"
             >
               {loggingIn ? "Signing in..." : "Login"}
             </button>
@@ -174,7 +185,7 @@ export default function LoginPage() {
               type="button"
               onClick={handleSignup}
               disabled={isBusy}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white py-3 px-4 rounded-xl transition text-sm sm:text-base font-semibold shadow-lg shadow-emerald-600/20 cursor-pointer"
+              className="flex-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 disabled:opacity-50 text-white py-3 px-4 rounded-xl transition text-sm sm:text-base font-semibold shadow-lg shadow-emerald-950/40 cursor-pointer"
             >
               {signingUp ? "Creating..." : "Signup"}
             </button>
@@ -184,8 +195,8 @@ export default function LoginPage() {
             <div
               className={`mt-4 text-xs sm:text-sm px-4 py-3 rounded-xl border ${
                 message.type === "success"
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-400/30"
-                  : "bg-rose-500/10 text-rose-300 border-rose-400/30"
+                  ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
+                  : "bg-rose-500/15 text-rose-200 border-rose-400/35"
               }`}
             >
               {message.text}

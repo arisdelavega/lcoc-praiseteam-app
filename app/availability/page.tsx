@@ -284,19 +284,19 @@ export default function AvailabilityPage() {
   const instrumentBadgeStyle = (inst: string | null) => {
     switch (inst) {
       case "Drum":
-        return "bg-rose-500/15 text-rose-300 border-rose-400/30";
+        return "bg-red-500/20 text-red-200 border-red-400/35";
       case "Bass":
-        return "bg-emerald-500/15 text-emerald-300 border-emerald-400/30";
+        return "bg-emerald-500/20 text-emerald-200 border-emerald-400/35";
       case "Guitar":
-        return "bg-amber-500/15 text-amber-300 border-amber-400/30";
+        return "bg-amber-500/20 text-amber-200 border-amber-400/35";
       case "Acoustic":
-        return "bg-orange-500/15 text-orange-300 border-orange-400/30";
+        return "bg-orange-500/20 text-orange-200 border-orange-400/35";
       case "Organ":
-        return "bg-purple-500/15 text-purple-300 border-purple-400/30";
+        return "bg-purple-500/20 text-purple-200 border-purple-400/35";
       case "Pinagkitran":
-        return "bg-pink-500/15 text-pink-300 border-pink-400/30";
+        return "bg-pink-500/20 text-pink-200 border-pink-400/35";
       default:
-        return "bg-slate-700/60 text-slate-200 border-white/10";
+        return "bg-slate-700/60 text-amber-100 border-amber-400/20";
     }
   };
 
@@ -305,31 +305,33 @@ export default function AvailabilityPage() {
     .sort((a, b) => b.id - a.id);
 
   return (
-    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 overflow-x-hidden pb-12 selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] bg-gradient-to-b from-[#090d16] via-[#120d17] to-[#070b12] text-slate-100 overflow-x-hidden pb-12 selection:bg-amber-500 selection:text-slate-950">
       <NavbarTopRight />
 
       <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
         {/* Page Header */}
         <div>
-          <span className="inline-block text-xs font-medium text-indigo-400 uppercase tracking-wider mb-1">
-            Team Schedule
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1">
+            <span>🎄</span>
+            <span>Team Schedule • Christmas Edition</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            Availability & Lineup
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
+            Availability &amp; Lineup
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Submit your upcoming service availability and view assigned musicians.
+          <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
+            Submit your upcoming service &amp; Christmas schedule availability and view assigned musicians.
           </p>
         </div>
 
         {/* --- 1. Availability Submission Card --- */}
-        <section className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-6 shadow-xl backdrop-blur-md">
+        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base sm:text-lg font-bold text-white">
-              {editingId ? "Edit Availability" : "Submit My Availability"}
+            <h2 className="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+              <span>✨</span>
+              <span>{editingId ? "Edit Availability" : "Submit My Availability"}</span>
             </h2>
             {editingId && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/35">
                 Editing Entry
               </span>
             )}
@@ -337,33 +339,33 @@ export default function AvailabilityPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Service / Rehearsal Date</label>
+              <label className="block text-xs font-medium text-amber-200/80 mb-1">Service / Rehearsal Date</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Your Name</label>
+              <label className="block text-xs font-medium text-amber-200/80 mb-1">Your Name</label>
               <input
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Enter your full name"
                 disabled={!!editingId}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 disabled:opacity-60 focus:outline-none focus:border-indigo-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 disabled:opacity-60 focus:outline-none focus:border-amber-400"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Instrument (Optional)</label>
+              <label className="block text-xs font-medium text-amber-200/80 mb-1">Instrument (Optional)</label>
               <select
                 value={instrument}
                 onChange={(e) => setInstrument(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
               >
                 <option value="">-- Vocals / None --</option>
                 {INSTRUMENTS.map((inst) => (
@@ -381,7 +383,7 @@ export default function AvailabilityPage() {
                 type="checkbox"
                 checked={available}
                 onChange={(e) => setAvailable(e.target.checked)}
-                className="w-4 h-4 rounded accent-indigo-500"
+                className="w-4 h-4 rounded accent-amber-500"
               />
               <span>I am available on this date</span>
             </label>
@@ -400,7 +402,7 @@ export default function AvailabilityPage() {
                 type="button"
                 onClick={saveAvailability}
                 disabled={!date || !fullName.trim() || loading}
-                className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer"
+                className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-amber-950/40 transition cursor-pointer"
               >
                 {loading ? "Saving..." : editingId ? "Update Entry" : "Save Availability"}
               </button>
@@ -411,8 +413,8 @@ export default function AvailabilityPage() {
             <p
               className={`mt-3 text-xs sm:text-sm px-3 py-2 rounded-lg border ${
                 message.type === "success"
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-400/30"
-                  : "bg-rose-500/10 text-rose-300 border-rose-400/30"
+                  ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
+                  : "bg-rose-500/15 text-rose-200 border-rose-400/35"
               }`}
             >
               {message.text}
@@ -421,41 +423,44 @@ export default function AvailabilityPage() {
         </section>
 
         {/* --- 2. Calendar Section --- */}
-        <section className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-6 shadow-xl backdrop-blur-md">
+        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
           {/* Month Header */}
           <div className="flex items-center justify-between mb-4">
             <button
               type="button"
               onClick={prevMonth}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-medium transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/20 text-amber-100 text-xs sm:text-sm font-medium transition cursor-pointer"
             >
               ← Prev
             </button>
-            <h2 className="text-base sm:text-xl font-bold text-white">{monthName}</h2>
+            <h2 className="text-base sm:text-xl font-bold text-amber-200 flex items-center gap-1.5">
+              <span>🎄</span>
+              <span>{monthName}</span>
+            </h2>
             <button
               type="button"
               onClick={nextMonth}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-medium transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/20 text-amber-100 text-xs sm:text-sm font-medium transition cursor-pointer"
             >
               Next →
             </button>
           </div>
 
           {/* Legend */}
-          <div className="flex flex-wrap items-center gap-3 text-[11px] sm:text-xs text-slate-400 mb-3">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] sm:text-xs text-slate-300/85 mb-3">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-400" />
               Your Schedule
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500/30 border border-indigo-400" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/30 border border-emerald-400" />
               Today
             </span>
-            <span className="md:hidden text-indigo-300 ml-auto">Tap a date to view details</span>
+            <span className="md:hidden text-amber-300 ml-auto">Tap a date to view details</span>
           </div>
 
           {/* Weekday Headers */}
-          <div className="grid grid-cols-7 text-center text-[11px] sm:text-xs font-semibold text-slate-400 mb-1.5">
+          <div className="grid grid-cols-7 text-center text-[11px] sm:text-xs font-semibold text-amber-200/80 mb-1.5">
             {WEEKDAYS.map((d) => (
               <div key={d} className="py-1">
                 {d}
@@ -472,7 +477,7 @@ export default function AvailabilityPage() {
                     return (
                       <div
                         key={j}
-                        className="min-h-[52px] md:min-h-[120px] rounded-lg sm:rounded-xl bg-slate-950/40 border border-white/5"
+                        className="min-h-[52px] md:min-h-[120px] rounded-lg sm:rounded-xl bg-slate-950/45 border border-white/5"
                       />
                     );
                   }
@@ -487,22 +492,22 @@ export default function AvailabilityPage() {
                       onClick={() => setSelectedMobileDate(cell.dateStr)}
                       className={`min-h-[52px] md:min-h-[120px] rounded-lg sm:rounded-xl p-1.5 sm:p-2 flex flex-col justify-between border transition cursor-pointer md:cursor-default ${
                         hasMe
-                          ? "bg-amber-500/15 border-amber-400/50"
+                          ? "bg-amber-500/15 border-amber-400/55"
                           : isTodayCell
-                          ? "bg-indigo-500/15 border-indigo-400/50"
-                          : "bg-slate-800/60 border-white/10 hover:border-white/20"
-                      } ${isSelectedMobile ? "ring-2 ring-indigo-400 md:ring-0" : ""}`}
+                          ? "bg-emerald-500/15 border-emerald-400/55"
+                          : "bg-slate-800/65 border-white/10 hover:border-amber-400/30"
+                      } ${isSelectedMobile ? "ring-2 ring-amber-400 md:ring-0" : ""}`}
                     >
                       <div className="flex items-center justify-between w-full">
                         <span
                           className={`text-xs font-bold ${
-                            isTodayCell ? "text-indigo-300" : hasMe ? "text-amber-300" : "text-slate-200"
+                            isTodayCell ? "text-emerald-300" : hasMe ? "text-amber-300" : "text-slate-200"
                           }`}
                         >
                           {cell.dayNumber}
                         </span>
                         {cell.entries.length > 0 && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-500/25 text-indigo-200 font-semibold">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/25 font-semibold leading-none">
                             {cell.entries.length}
                           </span>
                         )}
@@ -514,7 +519,7 @@ export default function AvailabilityPage() {
                           <span
                             key={e.id}
                             className={`w-1.5 h-1.5 rounded-full ${
-                              e.full_name === myName ? "bg-amber-400" : "bg-indigo-400"
+                              e.full_name === myName ? "bg-amber-400" : "bg-emerald-400"
                             }`}
                           />
                         ))}
@@ -525,7 +530,7 @@ export default function AvailabilityPage() {
                         {cell.entries.map((e) => (
                           <div
                             key={e.id}
-                            className="p-1.5 rounded-lg bg-slate-900/80 border border-white/10 text-[11px]"
+                            className="p-1.5 rounded-lg bg-slate-900/85 border border-white/10 text-[11px]"
                           >
                             {e.instrument && (
                               <span
@@ -542,14 +547,14 @@ export default function AvailabilityPage() {
                                 <button
                                   type="button"
                                   onClick={() => startEdit(e)}
-                                  className="text-emerald-400 hover:underline font-medium cursor-pointer"
+                                  className="text-emerald-300 hover:underline font-medium cursor-pointer"
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => deleteAvailability(e.id)}
-                                  className="text-rose-400 hover:underline font-medium cursor-pointer"
+                                  className="text-rose-300 hover:underline font-medium cursor-pointer"
                                 >
                                   Delete
                                 </button>
@@ -566,9 +571,9 @@ export default function AvailabilityPage() {
           </div>
 
           {/* Mobile Selected Date Drawer/Panel */}
-          <div className="md:hidden mt-4 pt-4 border-t border-white/10">
+          <div className="md:hidden mt-4 pt-4 border-t border-amber-400/15">
             <div className="flex items-center justify-between mb-2.5">
-              <h3 className="text-sm font-bold text-white">
+              <h3 className="text-sm font-bold text-amber-200">
                 {selectedMobileDate ? formatReadableDate(selectedMobileDate) : "Select a date"}
               </h3>
               <span className="text-xs text-slate-400">
@@ -577,7 +582,7 @@ export default function AvailabilityPage() {
             </div>
 
             {selectedDayEntries.length === 0 ? (
-              <p className="text-xs text-slate-400 bg-slate-800/40 rounded-xl p-3 text-center">
+              <p className="text-xs text-slate-400 bg-slate-800/45 border border-white/5 rounded-xl p-3 text-center">
                 No team members listed for this date yet.
               </p>
             ) : (
@@ -585,7 +590,7 @@ export default function AvailabilityPage() {
                 {selectedDayEntries.map((e) => (
                   <div
                     key={e.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-slate-800/70 border border-white/10"
+                    className="flex items-center justify-between p-3 rounded-xl bg-slate-800/75 border border-amber-400/15"
                   >
                     <div>
                       <p className="text-sm font-semibold text-white">{e.full_name}</p>
@@ -603,14 +608,14 @@ export default function AvailabilityPage() {
                         <button
                           type="button"
                           onClick={() => startEdit(e)}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-xs font-medium"
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 text-xs font-medium"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteAvailability(e.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-400/30 text-xs font-medium"
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-400/35 text-xs font-medium"
                         >
                           Delete
                         </button>
@@ -624,28 +629,31 @@ export default function AvailabilityPage() {
         </section>
 
         {/* --- 3. Musician Assignments Section --- */}
-        <section className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 sm:p-6 shadow-xl backdrop-blur-md">
+        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
           <div className="mb-4">
-            <h2 className="text-base sm:text-lg font-bold text-white">Musician Assignments</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+              <span>🎸</span>
+              <span>Musician Assignments</span>
+            </h2>
+            <p className="text-xs text-slate-300/80 mt-0.5">
               Assign instruments for upcoming worship services.
             </p>
           </div>
 
           <div className="mb-3">
-            <label className="block text-xs font-medium text-slate-400 mb-1">Assignment Date</label>
+            <label className="block text-xs font-medium text-amber-200/80 mb-1">Assignment Date</label>
             <input
               type="date"
               value={musicianDate}
               onChange={(e) => setMusicianDate(e.target.value)}
-              className="w-full sm:max-w-xs px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+              className="w-full sm:max-w-xs px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4">
             {INSTRUMENTS.map((inst) => (
               <div key={inst}>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">{inst}</label>
+                <label className="block text-xs font-semibold text-amber-100/90 mb-1">{inst}</label>
                 <input
                   type="text"
                   placeholder={`Assign ${inst}...`}
@@ -653,7 +661,7 @@ export default function AvailabilityPage() {
                   onChange={(e) =>
                     setMusiciansPerInstrument((prev) => ({ ...prev, [inst]: e.target.value }))
                   }
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
             ))}
@@ -664,7 +672,7 @@ export default function AvailabilityPage() {
               type="button"
               onClick={saveMusicianAssignment}
               disabled={!musicianDate || musicianLoading}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-emerald-600/20 transition cursor-pointer"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-emerald-950/40 transition cursor-pointer"
             >
               {musicianLoading ? "Saving..." : editingMusicianDate ? "Update Lineup" : "Save Lineup"}
             </button>
@@ -688,8 +696,8 @@ export default function AvailabilityPage() {
             <p
               className={`mt-3 text-xs sm:text-sm px-3 py-2 rounded-lg border ${
                 musicianMessage.type === "success"
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-400/30"
-                  : "bg-rose-500/10 text-rose-300 border-rose-400/30"
+                  ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
+                  : "bg-rose-500/15 text-rose-200 border-rose-400/35"
               }`}
             >
               {musicianMessage.text}
@@ -706,24 +714,24 @@ export default function AvailabilityPage() {
                   return (
                     <div
                       key={assignDate}
-                      className="rounded-xl p-4 bg-slate-800/60 border border-white/10 hover:border-white/20 transition"
+                      className="rounded-xl p-4 bg-slate-800/65 border border-amber-400/15 hover:border-amber-400/35 transition"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-white/10">
-                        <span className="font-bold text-sm sm:text-base text-white">
+                        <span className="font-bold text-sm sm:text-base text-amber-200">
                           {formatReadableDate(assignDate)}
                         </span>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => editMusician(assignDate)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-xs font-medium hover:bg-emerald-500/25 transition cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 text-xs font-medium hover:bg-emerald-500/25 transition cursor-pointer"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => deleteMusician(assignDate)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-400/30 text-xs font-medium hover:bg-rose-500/25 transition cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-400/35 text-xs font-medium hover:bg-rose-500/25 transition cursor-pointer"
                           >
                             Delete
                           </button>

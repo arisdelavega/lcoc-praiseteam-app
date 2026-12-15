@@ -5,10 +5,10 @@ import { supabase } from "../lib/supabaseClient";
 import { usePathname, useRouter } from "next/navigation";
 
 const navItems = [
-  { label: "Home", href: "/welcome" },
-  { label: "Songs", href: "/songs" },
-  { label: "Setlists", href: "/setlists" },
-  { label: "Availability", href: "/availability" },
+  { label: "Home", href: "/welcome", icon: "🎄" },
+  { label: "Songs", href: "/songs", icon: "🎸" },
+  { label: "Setlists", href: "/setlists", icon: "🎼" },
+  { label: "Availability", href: "/availability", icon: "📅" },
 ];
 
 export default function NavbarTopRight() {
@@ -55,7 +55,7 @@ export default function NavbarTopRight() {
       className="w-full px-4 sm:px-6 pt-3 sm:pt-4 flex items-center justify-end"
     >
       {/* Desktop Navigation */}
-      <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/80 border border-white/10 backdrop-blur-md shadow-lg">
+      <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-950/85 border border-amber-400/25 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           return (
@@ -63,24 +63,25 @@ export default function NavbarTopRight() {
               key={item.href}
               type="button"
               onClick={() => handleNavigate(item.href)}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
                 isActive
-                  ? "bg-indigo-500/25 text-indigo-300 border border-indigo-400/40"
-                  : "text-slate-300 hover:text-white hover:bg-white/5 border border-transparent"
+                  ? "bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/20 text-amber-200 border border-amber-400/45 shadow-[0_0_15px_rgba(251,191,36,0.18)]"
+                  : "text-slate-300 hover:text-amber-100 hover:bg-white/5 border border-transparent"
               }`}
             >
-              {item.label}
+              <span className="text-xs">{item.icon}</span>
+              <span>{item.label}</span>
             </button>
           );
         })}
 
-        <div className="h-4 w-px bg-white/10 mx-1" />
+        <div className="h-4 w-px bg-amber-400/20 mx-1" />
 
         <button
           type="button"
           onClick={handleLogout}
           disabled={loggingOut}
-          className="px-3.5 py-1.5 rounded-full text-sm font-medium bg-rose-500/90 hover:bg-rose-500 disabled:opacity-60 text-white transition-all cursor-pointer"
+          className="px-3.5 py-1.5 rounded-full text-sm font-semibold bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 disabled:opacity-60 text-white shadow-md shadow-red-950/40 transition-all cursor-pointer"
         >
           {loggingOut ? "Logging out..." : "Logout"}
         </button>
@@ -93,15 +94,16 @@ export default function NavbarTopRight() {
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-expanded={menuOpen}
           aria-label="Toggle navigation menu"
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-white/15 backdrop-blur-md text-sm font-medium text-white shadow-lg active:scale-95 transition"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-950/90 border border-amber-400/30 backdrop-blur-md text-sm font-medium text-amber-100 shadow-lg active:scale-95 transition"
         >
+          <span>🎄</span>
           <span>Menu</span>
-          <span className="text-indigo-400 text-xs">{menuOpen ? "✕" : "☰"}</span>
+          <span className="text-amber-400 text-xs">{menuOpen ? "✕" : "☰"}</span>
         </button>
 
         {/* Mobile Dropdown Panel */}
         {menuOpen && (
-          <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-slate-900/95 border border-white/15 backdrop-blur-xl shadow-2xl p-2 flex flex-col gap-1 z-50">
+          <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-slate-950/95 border border-amber-400/30 backdrop-blur-xl shadow-[0_15px_40px_rgba(0,0,0,0.75)] p-2 flex flex-col gap-1 z-50">
             {navItems.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -111,25 +113,31 @@ export default function NavbarTopRight() {
                   onClick={() => handleNavigate(item.href)}
                   className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-between ${
                     isActive
-                      ? "bg-indigo-500/25 text-indigo-300 border border-indigo-400/30"
+                      ? "bg-gradient-to-r from-amber-500/25 to-emerald-500/15 text-amber-200 border border-amber-400/40"
                       : "text-slate-200 hover:bg-white/10"
                   }`}
                 >
-                  <span>{item.label}</span>
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />}
+                  <span className="flex items-center gap-2">
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </span>
+                  {isActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  )}
                 </button>
               );
             })}
 
-            <div className="my-1 border-t border-white/10" />
+            <div className="my-1 border-t border-amber-400/20" />
 
             <button
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition"
+              className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-rose-300 hover:bg-red-500/20 disabled:opacity-60 transition flex items-center justify-between"
             >
-              {loggingOut ? "Logging out..." : "Logout"}
+              <span>{loggingOut ? "Logging out..." : "Logout"}</span>
+              <span className="text-xs">↗</span>
             </button>
           </div>
         )}
