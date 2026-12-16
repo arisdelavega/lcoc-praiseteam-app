@@ -15,6 +15,7 @@ type SetlistSongRow = {
   id?: number;
   song_id: string;
   position?: number;
+  arrangement_note?: string | null;
   songs: SongItem | SongItem[] | null;
 };
 
@@ -274,6 +275,10 @@ export default function SetlistsPage() {
   const [setlistSearch, setSetlistSearch] = useState("");
   const [copiedSetlistId, setCopiedSetlistId] = useState<string | null>(null);
 
+  // Per-song Arrangement Cue drafts & saving state
+  const [cueDrafts, setCueDrafts] = useState<Record<string, string>>({});
+  const [savingCueKey, setSavingCueKey] = useState<string | null>(null);
+
   // Offline / Cache State
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -317,7 +322,6 @@ export default function SetlistsPage() {
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const wakeLockRef = useRef<any>(null);
 
-  // --- SONG HISTORY MAP FROM ALL SETLISTS ---
   const songHistoryById = useMemo(() => {
     const map: Record<string, SungEntry[]> = {};
     for (const sl of setlists) {
@@ -338,7 +342,6 @@ export default function SetlistsPage() {
     return map;
   }, [setlists]);
 
-  // Helper para hanapin ang huling beses na nakanta ang song bago ang isang reference date
   function getLastSungBefore(songId: string, referenceDate?: string): SungEntry | null {
     const entries = songHistoryById[songId] || [];
     if (entries.length === 0) return null;
@@ -485,7 +488,7 @@ export default function SetlistsPage() {
           supabase
             .from("setlists")
             .select(
-              "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, songs(id, title, lyrics, original_key))"
+              "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, arrangement_note, songs(id, title, lyrics, original_key))"
             )
             .order("date", { ascending: false }),
         ]);
@@ -502,8 +505,17 @@ export default function SetlistsPage() {
         ),
       }));
 
+      const initialCues: Record<string, string> = {};
+      for (const sl of normalized) {
+        (sl.setlist_songs || []).forEach((row, idx) => {
+          const key = row.id ? `id-${row.id}` : `${sl.id}-${row.song_id}-${idx}`;
+          initialCues[key] = row.arrangement_note || "";
+        });
+      }
+
       setSongs(cleanSongs);
       setSetlists(normalized);
+      setCueDrafts(initialCues);
       setIsOfflineMode(false);
 
       const nowIso = new Date().toISOString();
@@ -527,6 +539,51 @@ export default function SetlistsPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function saveArrangementCue(
+    setlistId: string,
+    row: SetlistSongRow,
+    draftKey: string
+  ) {
+    if (isOfflineMode) {
+      setMessage({ type: "error", text: "Cannot save arrangement cue while offline." });
+      return;
+    }
+
+    const noteVal = (cueDrafts[draftKey] ?? "").trim() || null;
+    setSavingCueKey(draftKey);
+    setMessage(null);
+
+    let query = supabase.from("setlist_songs").update({ arrangement_note: noteVal });
+    if (row.id) {
+      query = query.eq("id", row.id);
+    } else {
+      query = query.eq("setlist_id", setlistId).eq("song_id", row.song_id);
+    }
+
+    const { error } = await query;
+
+    if (error) {
+      setMessage({ type: "error", text: "Failed to save song arrangement cue." });
+    } else {
+      setSetlists((prev) =>
+        prev.map((sl) => {
+          if (sl.id !== setlistId) return sl;
+          return {
+            ...sl,
+            setlist_songs: sl.setlist_songs.map((r) =>
+              (row.id && r.id === row.id) || (!row.id && r.song_id === row.song_id)
+                ? { ...r, arrangement_note: noteVal }
+                : r
+            ),
+          };
+        })
+      );
+      setMessage({ type: "success", text: "Arrangement cue saved!" });
+    }
+
+    setSavingCueKey(null);
   }
 
   async function createSetlist() {
@@ -664,6 +721,11 @@ export default function SetlistsPage() {
       !originalSongs.every((id, idx) => id === editSelectedSongs[idx]);
 
     if (isSongsChanged) {
+      const noteBySongId: Record<string, string | null | undefined> = {};
+      for (const r of editingSetlist.setlist_songs || []) {
+        noteBySongId[r.song_id] = r.arrangement_note;
+      }
+
       await supabase.from("setlist_songs").delete().eq("setlist_id", editingSetlist.id);
 
       if (editSelectedSongs.length > 0) {
@@ -671,6 +733,7 @@ export default function SetlistsPage() {
           setlist_id: editingSetlist.id,
           song_id: songId,
           position: index,
+          arrangement_note: noteBySongId[songId] || null,
         }));
         await supabase.from("setlist_songs").insert(rows);
       }
@@ -714,6 +777,7 @@ export default function SetlistsPage() {
         setlist_id: setlist.id,
         song_id: s.song_id,
         position: index,
+        arrangement_note: s.arrangement_note || null,
       }));
       if (rows.length > 0) {
         const { error } = await supabase.from("setlist_songs").insert(rows);
@@ -758,7 +822,8 @@ export default function SetlistsPage() {
         const s = getSongObj(row);
         if (!s) return;
         const keyTxt = s.original_key ? ` [Key: ${s.original_key}]` : "";
-        lines.push(`${idx + 1}. ${s.title}${keyTxt}`);
+        const cueTxt = row.arrangement_note ? ` — _(${row.arrangement_note})_` : "";
+        lines.push(`${idx + 1}. ${s.title}${keyTxt}${cueTxt}`);
       });
     }
 
@@ -859,9 +924,24 @@ export default function SetlistsPage() {
               bold: true,
             }),
           ],
-          spacing: { before: 250, after: 100 },
+          spacing: { before: 250, after: 80 },
         })
       );
+
+      if (s.arrangement_note) {
+        paragraphs.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: `Cue / Note: ${s.arrangement_note}`,
+                italics: true,
+                color: "B45309",
+              }),
+            ],
+            spacing: { after: 100 },
+          })
+        );
+      }
 
       if (song.lyrics) {
         normalizeTabs(String(song.lyrics))
@@ -982,10 +1062,14 @@ export default function SetlistsPage() {
     );
   });
 
-  const stageSongsList = (stageSetlist?.setlist_songs || [])
+  const stageSongRows = stageSetlist?.setlist_songs || [];
+  const stageSongsList = stageSongRows
     .map((row) => getSongObj(row))
     .filter((s): s is SongItem => Boolean(s));
-  const currentStageSong = stageSongsList[stageSongIndex] || null;
+  const currentStageRow = stageSongRows[stageSongIndex] || null;
+  const currentStageSong = currentStageRow ? getSongObj(currentStageRow) : null;
+  const currentStageCue = currentStageRow?.arrangement_note || "";
+
   const stageActiveKey =
     currentStageSong && stageTargetKey
       ? stageTargetKey
@@ -1012,7 +1096,7 @@ export default function SetlistsPage() {
             Setlists &amp; Lineups
           </h1>
           <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
-            Assign song leaders &amp; musicians, check last-sung dates, copy lineups for GC, and open Stage Mode.
+            Assign song leaders &amp; musicians, set per-song arrangement cues, copy for GC, and launch Stage Mode.
           </p>
         </div>
 
@@ -1047,6 +1131,7 @@ export default function SetlistsPage() {
           </div>
         )}
 
+        {/* Create New Setlist */}
         <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
           <h2 className="text-base sm:text-lg font-bold text-amber-200 mb-4 flex items-center gap-2">
             <span>✨</span>
@@ -1076,7 +1161,6 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          {/* Vocals Assigned */}
           <div className="mb-3">
             <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
               Vocals Assigned
@@ -1099,7 +1183,6 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          {/* Musicians Assigned */}
           <div className="mb-4">
             <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
               Musicians Assigned
@@ -1143,7 +1226,6 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          {/* Song Selector with Last Sung indicator */}
           <div className="mb-4">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-amber-200/80">
@@ -1236,6 +1318,7 @@ export default function SetlistsPage() {
           </button>
         </section>
 
+        {/* Saved Setlists */}
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-lg sm:text-xl font-bold text-amber-200 flex items-center gap-2">
@@ -1301,7 +1384,6 @@ export default function SetlistsPage() {
 
                   {isExpanded && (
                     <div className="mt-4 pt-4 border-t border-amber-400/15 space-y-4">
-                      {/* Vocals & Musicians Badges */}
                       <div className="flex flex-wrap gap-2 text-xs">
                         {[
                           { label: "🎤 Song Leader", val: setlist.song_leader, highlight: true },
@@ -1333,6 +1415,11 @@ export default function SetlistsPage() {
                             if (!song) return null;
 
                             const lastSung = getLastSungBefore(song.id, setlist.date || undefined);
+                            const draftKey = s.id
+                              ? `id-${s.id}`
+                              : `${setlist.id}-${s.song_id}-${idx}`;
+                            const currentDraft = cueDrafts[draftKey] ?? s.arrangement_note ?? "";
+                            const isSavingThisCue = savingCueKey === draftKey;
 
                             return (
                               <li
@@ -1340,7 +1427,7 @@ export default function SetlistsPage() {
                                 className="rounded-xl bg-slate-800/65 border border-white/10 p-3 sm:p-4"
                               >
                                 <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0 flex-1">
+                                  <div className="min-w-0 flex-1 space-y-2.5">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35">
                                         #{idx + 1}
@@ -1364,8 +1451,32 @@ export default function SetlistsPage() {
                                       )}
                                     </div>
 
+                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                      <input
+                                        type="text"
+                                        placeholder='Cue / Note (e.g. "Soft intro keys", "2x Chorus sa dulo", "Key change +2")'
+                                        value={currentDraft}
+                                        disabled={isOfflineMode}
+                                        onChange={(e) =>
+                                          setCueDrafts((prev) => ({
+                                            ...prev,
+                                            [draftKey]: e.target.value,
+                                          }))
+                                        }
+                                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-amber-400/20 text-xs text-amber-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={isOfflineMode || isSavingThisCue}
+                                        onClick={() => saveArrangementCue(setlist.id, s, draftKey)}
+                                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 border border-amber-400/35 text-xs font-semibold transition cursor-pointer shrink-0"
+                                      >
+                                        {isSavingThisCue ? "Saving..." : "Save Cue"}
+                                      </button>
+                                    </div>
+
                                     {song.lyrics && (
-                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-amber-50/90 bg-slate-950/75 p-3 rounded-lg mt-2.5 border border-amber-400/10 leading-relaxed">
+                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-amber-50/90 bg-slate-950/75 p-3 rounded-lg border border-amber-400/10 leading-relaxed">
                                         {song.lyrics}
                                       </pre>
                                     )}
@@ -1433,7 +1544,6 @@ export default function SetlistsPage() {
                     </div>
                   )}
 
-                  {/* Footer Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 mt-4 pt-3 border-t border-white/10">
                     <button
                       type="button"
@@ -1619,7 +1729,14 @@ export default function SetlistsPage() {
             ref={stageScrollRef}
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 py-6 bg-[#070b12]"
           >
-            <div className="max-w-4xl mx-auto">
+            <div className="max-w-4xl mx-auto space-y-4">
+              {currentStageCue && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-4 py-2.5 text-amber-200 text-xs sm:text-sm font-semibold flex items-center gap-2">
+                  <span>📌</span>
+                  <span>Arrangement Cue: {currentStageCue}</span>
+                </div>
+              )}
+
               <div
                 style={{ fontSize: `${stageFontSize}px`, lineHeight: 1.55 }}
                 className={`font-mono pb-16 ${
