@@ -6,51 +6,146 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+type UpcomingSetlist = {
+  id: string;
+  date: string;
+  name: string | null;
+  song_leader: string | null;
+  backup_singers: string | null;
+  drummer: string | null;
+  guitar: string | null;
+  acoustic: string | null;
+  piano: string | null;
+  bass: string | null;
+};
+
+function formatReadableDate(dateStr: string) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export default function WelcomePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState<string>("");
+  const [nextLineup, setNextLineup] = useState<UpcomingSetlist | null>(null);
+  const [myRoles, setMyRoles] = useState<string[]>([]);
 
   useEffect(() => {
-    async function checkSession() {
+    async function checkSessionAndSchedule() {
       const { data } = await supabase.auth.getSession();
       if (!data.session) {
         router.replace("/login");
-      } else {
-        const user = data.session.user;
+        return;
+      }
 
-        // Kunin ang profile ng naka-login mula sa 'profiles' table
-        const { data: profile, error } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .maybeSingle();
+      const user = data.session.user;
 
-        if (error) {
-          console.error("Error fetching profile:", error.message);
+      // 1. Kunin ang pangalan sa 'profiles' table
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const profileName =
+        profile?.full_name ||
+        profile?.name ||
+        profile?.display_name ||
+        profile?.username;
+
+      const metaName =
+        user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        user.user_metadata?.first_name;
+
+      const fallbackEmailName = user.email
+        ? user.email.split("@")[0]
+        : "Team Member";
+
+      const resolvedName = (profileName || metaName || fallbackEmailName).trim();
+      setUserName(resolvedName);
+
+      // 2. Kunin ang upcoming setlists mula ngayong araw
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(now.getDate()).padStart(2, "0")}`;
+
+      const { data: upcomingList } = await supabase
+        .from("setlists")
+        .select(
+          "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass"
+        )
+        .gte("date", todayStr)
+        .order("date", { ascending: true })
+        .limit(5);
+
+      if (upcomingList && upcomingList.length > 0) {
+        const searchTokens = resolvedName
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((t: string) => t.length >= 3);
+
+        const matchesUser = (fieldVal: string | null) => {
+          if (!fieldVal) return false;
+          const lower = fieldVal.toLowerCase();
+          if (lower.includes(resolvedName.toLowerCase())) return true;
+          return searchTokens.some((token: string) => lower.includes(token));
+        };
+
+        // Prioritahin ang pinakamalapit na upcoming setlist kung saan naka-assign ang user,
+        // o kaya ang pinakaunang upcoming setlist kung wala pang direct match
+        let targetSetlist = upcomingList[0] as UpcomingSetlist;
+        let detectedRoles: string[] = [];
+
+        for (const sl of upcomingList as UpcomingSetlist[]) {
+          const roles: string[] = [];
+          if (matchesUser(sl.song_leader)) roles.push("Song Leader");
+          if (matchesUser(sl.backup_singers)) roles.push("Backup Singer");
+          if (matchesUser(sl.drummer)) roles.push("Drummer");
+          if (matchesUser(sl.guitar)) roles.push("Electric Guitar");
+          if (matchesUser(sl.acoustic)) roles.push("Acoustic Guitar");
+          if (matchesUser(sl.piano)) roles.push("Piano / Keys");
+          if (matchesUser(sl.bass)) roles.push("Bass");
+
+          if (roles.length > 0) {
+            targetSetlist = sl;
+            detectedRoles = roles;
+            break;
+          }
         }
 
-        const profileName =
-          profile?.full_name ||
-          profile?.name ||
-          profile?.display_name ||
-          profile?.username;
-
-        const metaName =
-          user.user_metadata?.full_name ||
-          user.user_metadata?.name ||
-          user.user_metadata?.first_name;
-
-        const fallbackEmailName = user.email
-          ? user.email.split("@")[0]
-          : "Team Member";
-
-        setUserName(profileName || metaName || fallbackEmailName);
-        setLoading(false);
+        setNextLineup(targetSetlist);
+        setMyRoles(detectedRoles);
       }
+
+      setLoading(false);
     }
-    checkSession();
+
+    checkSessionAndSchedule();
   }, [router]);
+
+  // Helper para mag-build ng listahan ng assigned roles na ipapakita direkta sa card
+  const lineupAssignments = nextLineup
+    ? [
+        { icon: "🎤", role: "Song Leader", person: nextLineup.song_leader, isVocal: true },
+        { icon: "🎶", role: "Backup", person: nextLineup.backup_singers, isVocal: true },
+        { icon: "🥁", role: "Drums", person: nextLineup.drummer, isVocal: false },
+        { icon: "🎸", role: "Electric", person: nextLineup.guitar, isVocal: false },
+        { icon: "🪕", role: "Acoustic", person: nextLineup.acoustic, isVocal: false },
+        { icon: "🎹", role: "Keys", person: nextLineup.piano, isVocal: false },
+        { icon: "🎸", role: "Bass", person: nextLineup.bass, isVocal: false },
+      ]
+    : [];
 
   if (loading) {
     return (
@@ -66,7 +161,6 @@ export default function WelcomePage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between relative bg-[#090d16] text-white overflow-x-hidden selection:bg-amber-500 selection:text-slate-950">
-      {/* Custom Keyframes para sa Subtle Snowfall */}
       <style jsx>{`
         @keyframes snowfall {
           0% {
@@ -102,7 +196,7 @@ export default function WelcomePage() {
         aria-hidden="true"
       />
 
-      {/* Festive Dark Gradient Overlay (Deep Midnight + Warm Crimson & Emerald Glow) */}
+      {/* Festive Dark Gradient Overlay */}
       <div
         className="fixed inset-0 bg-gradient-to-b from-[#0a0f1d]/90 via-[#130d18]/85 to-[#070b12]/95 backdrop-blur-[2px] z-0"
         aria-hidden="true"
@@ -122,7 +216,7 @@ export default function WelcomePage() {
         aria-hidden="true"
       />
 
-      {/* Subtle Falling Snowflakes (Lightweight, hindi nakaka-lag sa mobile) */}
+      {/* Subtle Falling Snowflakes */}
       <div aria-hidden="true">
         <span className="snowflake text-xs" style={{ left: "8%", animationDuration: "11s", animationDelay: "0s" }}>❄</span>
         <span className="snowflake text-[10px]" style={{ left: "22%", animationDuration: "14s", animationDelay: "2s" }}>•</span>
@@ -139,9 +233,9 @@ export default function WelcomePage() {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8 pt-16 pb-10 sm:py-12 max-w-5xl mx-auto w-full">
-        {/* Festive Badge / Tag */}
-        <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-gradient-to-r from-red-500/20 via-amber-500/20 to-emerald-500/20 text-amber-200 border border-amber-400/35 mb-3 sm:mb-4 backdrop-blur-md shadow-[0_0_20px_rgba(251,191,36,0.15)]">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8 pt-14 pb-10 sm:py-10 max-w-5xl mx-auto w-full">
+        {/* Festive Badge */}
+        <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-gradient-to-r from-red-500/20 via-amber-500/20 to-emerald-500/20 text-amber-200 border border-amber-400/35 mb-3 backdrop-blur-md shadow-[0_0_20px_rgba(251,191,36,0.15)]">
           <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 animate-ping" />
           <span>🎄 Church of Christ • Lambac • Christmas Season ✨</span>
         </span>
@@ -158,16 +252,91 @@ export default function WelcomePage() {
         </div>
 
         {/* Hero Heading */}
-        <h1 className="text-2xl xs:text-3xl sm:text-5xl font-extrabold text-center tracking-tight leading-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent mb-2.5 sm:mb-3 drop-shadow-[0_2px_18px_rgba(251,191,36,0.2)] max-w-2xl">
+        <h1 className="text-2xl xs:text-3xl sm:text-5xl font-extrabold text-center tracking-tight leading-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent mb-2 drop-shadow-[0_2px_18px_rgba(251,191,36,0.2)] max-w-2xl">
           Lambac Praise Team
         </h1>
-        <p className="text-slate-200/90 text-center max-w-lg text-xs sm:text-base leading-relaxed mb-6 sm:mb-8 px-1">
-          Manage weekly worship setlists, browse Christmas &amp; worship song chords, and update your team availability in one place.
+        <p className="text-slate-200/90 text-center max-w-lg text-xs sm:text-base leading-relaxed mb-5 sm:mb-6 px-1">
+          Manage weekly worship setlists, request new worship songs, and update your team availability in one place.
         </p>
 
-        {/* Quick Action Navigation Cards (Christmas Color-Coded Accents) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full max-w-3xl mb-7 sm:mb-10">
-          {/* Card 1: Crimson & Gold */}
+        {/* --- MY UPCOMING SCHEDULE & ASSIGNED LINEUP CARD --- */}
+        <div className="w-full max-w-3xl mb-5 sm:mb-6">
+          {nextLineup ? (
+            <Link
+              href="/setlists"
+              className="group block rounded-2xl bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-emerald-500/15 border border-amber-400/35 hover:border-amber-300/70 p-4 sm:px-6 sm:py-5 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-all space-y-3.5"
+            >
+              {/* Top Row: Service Title + Date + CTA */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-200 border border-amber-400/40">
+                      <span>📌</span>
+                      <span>
+                        {myRoles.length > 0
+                          ? `Your Lineup (${myRoles.join(" & ")})`
+                          : "Next Worship Service"}
+                      </span>
+                    </span>
+                    <span className="text-xs font-semibold text-emerald-300">
+                      {formatReadableDate(nextLineup.date)}
+                    </span>
+                  </div>
+
+                  <p className="text-base sm:text-lg font-extrabold text-white tracking-tight">
+                    {nextLineup.name || "Sunday Worship Service"}
+                  </p>
+                </div>
+
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-200 group-hover:translate-x-1 transition-transform shrink-0">
+                  <span>Open Setlist &amp; Chords</span>
+                  <span>→</span>
+                </span>
+              </div>
+
+              {/* Assigned Vocals & Musicians Grid */}
+              <div className="pt-3 border-t border-amber-400/15 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {lineupAssignments.map((item) => {
+                  const hasAssignee = Boolean(item.person && item.person.trim());
+                  return (
+                    <div
+                      key={item.role}
+                      className={`px-2.5 py-2 rounded-xl border text-xs flex flex-col justify-between ${
+                        hasAssignee
+                          ? item.isVocal
+                            ? "bg-amber-500/15 border-amber-400/35"
+                            : "bg-slate-800/80 border-white/10"
+                          : "bg-slate-950/50 border-white/5 opacity-60"
+                      }`}
+                    >
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/85 flex items-center gap-1">
+                        <span>{item.icon}</span>
+                        <span>{item.role}</span>
+                      </span>
+                      <span
+                        className={`mt-0.5 font-bold truncate ${
+                          hasAssignee ? "text-white" : "text-slate-500"
+                        }`}
+                      >
+                        {hasAssignee ? item.person : "—"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Link>
+          ) : (
+            <div className="rounded-2xl bg-slate-900/70 border border-amber-400/20 px-4 py-3 text-center text-xs sm:text-sm text-slate-300 backdrop-blur-md">
+              <span>📅 No upcoming setlists scheduled yet. </span>
+              <Link href="/setlists" className="text-amber-300 font-semibold hover:underline">
+                Create one now →
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* Quick Action Navigation Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full max-w-3xl mb-7 sm:mb-9">
           <Link
             href="/setlists"
             className="group relative overflow-hidden flex sm:block items-center justify-between p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-red-950/40 via-white/[0.05] to-amber-950/30 hover:from-red-900/50 hover:to-amber-900/40 active:scale-[0.99] border border-red-400/25 hover:border-amber-400/60 backdrop-blur-md transition-all duration-200 shadow-lg"
@@ -183,15 +352,12 @@ export default function WelcomePage() {
                 </span>
               </div>
               <p className="text-xs text-slate-300/80 leading-snug">
-                View lineup and songs for upcoming services.
+                View lineup, Stage Mode, and copy for GC.
               </p>
             </div>
-            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">
-              →
-            </span>
+            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">→</span>
           </Link>
 
-          {/* Card 2: Warm Gold */}
           <Link
             href="/songs"
             className="group relative overflow-hidden flex sm:block items-center justify-between p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-950/40 via-white/[0.05] to-yellow-950/30 hover:from-amber-900/50 hover:to-yellow-900/40 active:scale-[0.99] border border-amber-400/25 hover:border-amber-300/70 backdrop-blur-md transition-all duration-200 shadow-lg"
@@ -200,22 +366,19 @@ export default function WelcomePage() {
               <div className="text-amber-300 font-semibold text-sm sm:text-base mb-0.5 sm:mb-1 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <span>🎸</span>
-                  <span>Song Bank</span>
+                  <span>Song Bank &amp; Requests</span>
                 </span>
                 <span className="hidden sm:inline text-amber-300 group-hover:translate-x-1 transition-transform">
                   →
                 </span>
               </div>
               <p className="text-xs text-slate-300/80 leading-snug">
-                Browse worship songs, lyrics, and original keys.
+                Browse chords or suggest &amp; upvote new songs.
               </p>
             </div>
-            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">
-              →
-            </span>
+            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">→</span>
           </Link>
 
-          {/* Card 3: Evergreen Emerald & Gold */}
           <Link
             href="/availability"
             className="group relative overflow-hidden flex sm:block items-center justify-between p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-950/40 via-white/[0.05] to-teal-950/30 hover:from-emerald-900/50 hover:to-teal-900/40 active:scale-[0.99] border border-emerald-400/25 hover:border-amber-400/60 backdrop-blur-md transition-all duration-200 shadow-lg"
@@ -234,13 +397,11 @@ export default function WelcomePage() {
                 Submit your schedule for rehearsals and Sundays.
               </p>
             </div>
-            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">
-              →
-            </span>
+            <span className="sm:hidden text-amber-300 text-lg font-medium shrink-0">→</span>
           </Link>
         </div>
 
-        {/* Team Showcase Card (Image + Contact Info with Festive Gold Trim) */}
+        {/* Team Showcase Card */}
         <div className="w-full max-w-3xl rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900/75 border border-amber-400/25 backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.6)]">
           <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden bg-slate-950">
             <img

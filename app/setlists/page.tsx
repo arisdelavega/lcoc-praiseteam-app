@@ -22,6 +22,8 @@ type SetlistItem = {
   id: string;
   date: string;
   name: string | null;
+  song_leader: string | null;
+  backup_singers: string | null;
   drummer: string | null;
   guitar: string | null;
   acoustic: string | null;
@@ -99,10 +101,7 @@ function isChordSequence(text: string): boolean {
 function isChordLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
-
-  if (/^\[.*\]$/.test(trimmed)) {
-    return false;
-  }
+  if (/^\[.*\]$/.test(trimmed)) return false;
 
   const colonMatch = trimmed.match(/^([A-Za-z0-9\s-]+):\s*(.+)$/);
   if (colonMatch) {
@@ -179,9 +178,7 @@ function transposeChordPart(part: string, steps: number): string {
 
   return part.replace(singleChordRegex, (match) => {
     const transposed = transposeChord(match, steps);
-    if (transposed.length === match.length) {
-      return transposed;
-    }
+    if (transposed.length === match.length) return transposed;
     if (transposed.length < match.length) {
       return transposed + " ".repeat(match.length - transposed.length);
     }
@@ -197,12 +194,10 @@ function transposeLyrics(lyrics: string, steps: number): string {
     .split("\n")
     .map((line) => {
       if (!isChordLine(line)) return line;
-
       const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
       if (prefixMatch) {
         return prefixMatch[1] + transposeChordPart(prefixMatch[2], steps);
       }
-
       return transposeChordPart(line, steps);
     })
     .join("\n");
@@ -211,10 +206,8 @@ function transposeLyrics(lyrics: string, steps: number): string {
 function getTransposeSteps(original: string, target: string): number {
   const origNormalized = normalizeRoot(original || "");
   const targetNormalized = normalizeRoot(target || "");
-
   const origIndex = CHORDS.indexOf(origNormalized);
   const targetIndex = CHORDS.indexOf(targetNormalized);
-
   if (origIndex === -1 || targetIndex === -1) return 0;
   return (targetIndex - origIndex + CHORDS.length) % CHORDS.length;
 }
@@ -263,12 +256,15 @@ export default function SetlistsPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [songSearch, setSongSearch] = useState("");
   const [setlistSearch, setSetlistSearch] = useState("");
+  const [copiedSetlistId, setCopiedSetlistId] = useState<string | null>(null);
 
   // Offline / Cache State
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
-  // Musicians (Create)
+  // Vocals & Musicians (Create)
+  const [songLeader, setSongLeader] = useState("");
+  const [backupSingers, setBackupSingers] = useState("");
   const [drummer, setDrummer] = useState("");
   const [guitar, setGuitar] = useState("");
   const [acoustic, setAcoustic] = useState("");
@@ -282,6 +278,8 @@ export default function SetlistsPage() {
   const [editSelectedSongs, setEditSelectedSongs] = useState<string[]>([]);
   const [originalSongs, setOriginalSongs] = useState<string[]>([]);
   const [editSongSearch, setEditSongSearch] = useState("");
+  const [editSongLeader, setEditSongLeader] = useState("");
+  const [editBackupSingers, setEditBackupSingers] = useState("");
   const [editDrummer, setEditDrummer] = useState("");
   const [editGuitar, setEditGuitar] = useState("");
   const [editAcoustic, setEditAcoustic] = useState("");
@@ -313,15 +311,11 @@ export default function SetlistsPage() {
         const parsedSongs = JSON.parse(cachedSongsRaw);
         if (Array.isArray(parsedSongs)) setSongs(parsedSongs);
       }
-
       if (cachedSetlistsRaw) {
         const parsedSetlists = JSON.parse(cachedSetlistsRaw);
         if (Array.isArray(parsedSetlists)) setSetlists(parsedSetlists);
       }
-
-      if (cachedSyncedAt) {
-        setLastSyncedAt(cachedSyncedAt);
-      }
+      if (cachedSyncedAt) setLastSyncedAt(cachedSyncedAt);
 
       return Boolean(cachedSetlistsRaw);
     } catch {
@@ -360,7 +354,7 @@ export default function SetlistsPage() {
           wakeLockRef.current = await (navigator as any).wakeLock.request("screen");
         }
       } catch {
-        // Ignore if unsupported or denied by browser
+        // Ignore
       }
     }
 
@@ -404,9 +398,7 @@ export default function SetlistsPage() {
     setStageSongIndex(startIndex);
     setStageTargetKey(null);
     setAutoScroll(false);
-    if (stageScrollRef.current) {
-      stageScrollRef.current.scrollTop = 0;
-    }
+    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
   }
 
   function closeStageMode() {
@@ -419,9 +411,7 @@ export default function SetlistsPage() {
     setAutoScroll(false);
     setStageSongIndex(index);
     setStageTargetKey(null);
-    if (stageScrollRef.current) {
-      stageScrollRef.current.scrollTop = 0;
-    }
+    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
   }
 
   async function loadData() {
@@ -450,7 +440,7 @@ export default function SetlistsPage() {
           supabase
             .from("setlists")
             .select(
-              "id, date, name, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, songs(id, title, lyrics, original_key))"
+              "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, songs(id, title, lyrics, original_key))"
             )
             .order("date", { ascending: false }),
         ]);
@@ -513,6 +503,8 @@ export default function SetlistsPage() {
         {
           date: date || null,
           name: name.trim() || "Untitled Setlist",
+          song_leader: songLeader.trim() || null,
+          backup_singers: backupSingers.trim() || null,
           drummer: drummer.trim() || null,
           guitar: guitar.trim() || null,
           acoustic: acoustic.trim() || null,
@@ -543,6 +535,8 @@ export default function SetlistsPage() {
     setName("");
     setSelectedSongs([]);
     setSongSearch("");
+    setSongLeader("");
+    setBackupSingers("");
     setDrummer("");
     setGuitar("");
     setAcoustic("");
@@ -581,6 +575,8 @@ export default function SetlistsPage() {
     setEditSelectedSongs(songIds);
     setOriginalSongs(songIds);
     setEditSongSearch("");
+    setEditSongLeader(setlist.song_leader || "");
+    setEditBackupSingers(setlist.backup_singers || "");
     setEditDrummer(setlist.drummer || "");
     setEditGuitar(setlist.guitar || "");
     setEditAcoustic(setlist.acoustic || "");
@@ -602,6 +598,8 @@ export default function SetlistsPage() {
       .update({
         name: editName.trim() || "Untitled Setlist",
         date: editDate || null,
+        song_leader: editSongLeader.trim() || null,
+        backup_singers: editBackupSingers.trim() || null,
         drummer: editDrummer.trim() || null,
         guitar: editGuitar.trim() || null,
         acoustic: editAcoustic.trim() || null,
@@ -686,6 +684,63 @@ export default function SetlistsPage() {
     }
   }
 
+  // --- ONE-TAP COPY LINEUP FOR MESSENGER GC ---
+  async function handleCopyForGC(setlist: SetlistItem) {
+    const lines: string[] = [];
+    lines.push(`🎄 *LAMBAC PRAISE TEAM LINEUP* 🎶`);
+    lines.push(`📌 *${setlist.name || "Worship Service"}*`);
+    lines.push(`📅 Date: ${setlist.date ? formatReadableDate(setlist.date) : "TBA"}`);
+    lines.push("");
+
+    lines.push(`🎤 *VOCALS*`);
+    lines.push(`• Song Leader: ${setlist.song_leader || "—"}`);
+    lines.push(`• Backup: ${setlist.backup_singers || "—"}`);
+    lines.push("");
+
+    lines.push(`🎸 *MUSICIANS*`);
+    lines.push(`• Drums: ${setlist.drummer || "—"}`);
+    lines.push(`• Electric Guitar: ${setlist.guitar || "—"}`);
+    lines.push(`• Acoustic Guitar: ${setlist.acoustic || "—"}`);
+    lines.push(`• Piano / Keys: ${setlist.piano || "—"}`);
+    lines.push(`• Bass: ${setlist.bass || "—"}`);
+    lines.push("");
+
+    lines.push(`🎼 *SONG LINEUP*`);
+    const songRows = setlist.setlist_songs || [];
+    if (songRows.length === 0) {
+      lines.push(`(No songs added yet)`);
+    } else {
+      songRows.forEach((row, idx) => {
+        const s = getSongObj(row);
+        if (!s) return;
+        const keyTxt = s.original_key ? ` [Key: ${s.original_key}]` : "";
+        lines.push(`${idx + 1}. ${s.title}${keyTxt}`);
+      });
+    }
+
+    lines.push("");
+    lines.push(`✨ View chords & Stage Mode: https://lcoc-praiseteam-app.vercel.app/`);
+
+    const formattedText = lines.join("\n");
+
+    try {
+      await navigator.clipboard.writeText(formattedText);
+      setCopiedSetlistId(setlist.id);
+      setMessage({
+        type: "success",
+        text: "Lineup copied! Ready to paste in Messenger GC.",
+      });
+      setTimeout(() => {
+        setCopiedSetlistId((prev) => (prev === setlist.id ? null : prev));
+      }, 2500);
+    } catch {
+      setMessage({
+        type: "error",
+        text: "Unable to copy automatically. Please allow clipboard permission.",
+      });
+    }
+  }
+
   async function exportSetlistToWord(setlist: SetlistItem) {
     const { Document, Packer, Paragraph, TextRun } = await import("docx");
     const { saveAs } = await import("file-saver");
@@ -713,7 +768,21 @@ export default function SetlistsPage() {
             italics: true,
           }),
         ],
-        spacing: { after: 200 },
+        spacing: { after: 150 },
+      })
+    );
+
+    paragraphs.push(
+      new Paragraph({
+        children: [
+          new TextRun({
+            text:
+              `Song Leader: ${setlist.song_leader || "-"} | ` +
+              `Backup: ${setlist.backup_singers || "-"}`,
+            bold: true,
+          }),
+        ],
+        spacing: { after: 120 },
       })
     );
 
@@ -757,13 +826,7 @@ export default function SetlistsPage() {
             if (!line.trim()) {
               paragraphs.push(
                 new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: "",
-                      font: "Consolas",
-                      size: 21,
-                    }),
-                  ],
+                  children: [new TextRun({ text: "", font: "Consolas", size: 21 })],
                 })
               );
               return;
@@ -866,6 +929,8 @@ export default function SetlistsPage() {
     return (
       (sl.name || "").toLowerCase().includes(q) ||
       (sl.date || "").toLowerCase().includes(q) ||
+      (sl.song_leader || "").toLowerCase().includes(q) ||
+      (sl.backup_singers || "").toLowerCase().includes(q) ||
       (sl.drummer || "").toLowerCase().includes(q) ||
       (sl.guitar || "").toLowerCase().includes(q) ||
       (sl.piano || "").toLowerCase().includes(q) ||
@@ -903,7 +968,7 @@ export default function SetlistsPage() {
             Setlists &amp; Lineups
           </h1>
           <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
-            Plan service lineups, assign instruments, arrange song order, and launch Tablet Stage Mode.
+            Assign song leaders &amp; musicians, copy lineups for Messenger GC, and launch Tablet Stage Mode.
           </p>
         </div>
 
@@ -967,6 +1032,30 @@ export default function SetlistsPage() {
             </div>
           </div>
 
+          {/* Vocals Assigned */}
+          <div className="mb-3">
+            <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
+              Vocals Assigned
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                placeholder="Song Leader"
+                value={songLeader}
+                onChange={(e) => setSongLeader(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="text"
+                placeholder="Backup Singers (e.g. Ate Joyce, ...)"
+                value={backupSingers}
+                onChange={(e) => setBackupSingers(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+          </div>
+
+          {/* Musicians Assigned */}
           <div className="mb-4">
             <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
               Musicians Assigned
@@ -1010,6 +1099,7 @@ export default function SetlistsPage() {
             </div>
           </div>
 
+          {/* Song Selector */}
           <div className="mb-4">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-amber-200/80">
@@ -1096,7 +1186,7 @@ export default function SetlistsPage() {
             </h2>
             <input
               type="text"
-              placeholder="Filter setlists by title, date, or musician..."
+              placeholder="Filter by title, date, leader, or musician..."
               value={setlistSearch}
               onChange={(e) => setSetlistSearch(e.target.value)}
               className="w-full sm:w-72 px-3 py-2 rounded-xl bg-slate-900 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
@@ -1116,6 +1206,7 @@ export default function SetlistsPage() {
               const isExpanded = expandedSetlist === setlist.id;
               const hasReorder = reorderedIds.includes(setlist.id);
               const songCount = setlist.setlist_songs?.length || 0;
+              const isCopied = copiedSetlistId === setlist.id;
 
               return (
                 <article
@@ -1134,6 +1225,14 @@ export default function SetlistsPage() {
                         <span>{formatReadableDate(setlist.date)}</span>
                         <span>•</span>
                         <span>{songCount} songs</span>
+                        {setlist.song_leader && (
+                          <>
+                            <span>•</span>
+                            <span className="text-emerald-300 font-medium">
+                              🎤 {setlist.song_leader}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -1144,8 +1243,11 @@ export default function SetlistsPage() {
 
                   {isExpanded && (
                     <div className="mt-4 pt-4 border-t border-amber-400/15 space-y-4">
+                      {/* Vocals & Musicians Badges */}
                       <div className="flex flex-wrap gap-2 text-xs">
                         {[
+                          { label: "🎤 Song Leader", val: setlist.song_leader, highlight: true },
+                          { label: "🎶 Backup", val: setlist.backup_singers, highlight: true },
                           { label: "Guitar", val: setlist.guitar },
                           { label: "Drummer", val: setlist.drummer },
                           { label: "Piano", val: setlist.piano },
@@ -1154,7 +1256,11 @@ export default function SetlistsPage() {
                         ].map((m) => (
                           <span
                             key={m.label}
-                            className="px-2.5 py-1 rounded-lg bg-slate-800/90 border border-white/10 text-slate-200"
+                            className={`px-2.5 py-1 rounded-lg border ${
+                              m.highlight
+                                ? "bg-amber-500/15 border-amber-400/35 text-amber-100"
+                                : "bg-slate-800/90 border-white/10 text-slate-200"
+                            }`}
                           >
                             <span className="text-amber-300/80">{m.label}:</span>{" "}
                             <span className="font-semibold">{m.val || "—"}</span>
@@ -1258,7 +1364,20 @@ export default function SetlistsPage() {
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-white/10">
+                  {/* Footer Action Buttons (Always visible even when collapsed!) */}
+                  <div className="flex flex-wrap items-center gap-2 mt-4 pt-3 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyForGC(setlist)}
+                      className={`px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                        isCopied
+                          ? "bg-emerald-500/25 text-emerald-200 border-emerald-400/50"
+                          : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border-sky-400/35"
+                      }`}
+                    >
+                      {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup for Messenger "}
+                    </button>
+
                     <button
                       type="button"
                       disabled={isOfflineMode}
@@ -1319,7 +1438,6 @@ export default function SetlistsPage() {
                     ? "bg-amber-500/25 text-amber-200 border-amber-400/45"
                     : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/10"
                 }`}
-                title="Toggle line wrapping"
               >
                 {stageWrapLines ? "Wrap: ON" : "Wrap: OFF"}
               </button>
@@ -1327,7 +1445,6 @@ export default function SetlistsPage() {
                 type="button"
                 onClick={() => setStageFontSize((s) => Math.max(14, s - 2))}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
-                title="Decrease font size"
               >
                 A-
               </button>
@@ -1335,7 +1452,6 @@ export default function SetlistsPage() {
                 type="button"
                 onClick={() => setStageFontSize((s) => Math.min(34, s + 2))}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
-                title="Increase font size"
               >
                 A+
               </button>
@@ -1507,6 +1623,20 @@ export default function SetlistsPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+              <input
+                type="text"
+                placeholder="Song Leader"
+                value={editSongLeader}
+                onChange={(e) => setEditSongLeader(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-amber-400/20 text-sm text-white focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="text"
+                placeholder="Backup Singers"
+                value={editBackupSingers}
+                onChange={(e) => setEditBackupSingers(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-800 border border-amber-400/20 text-sm text-white focus:outline-none focus:border-amber-400"
+              />
               <input
                 type="text"
                 placeholder="Drummer"
