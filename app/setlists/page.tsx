@@ -795,49 +795,61 @@ export default function SetlistsPage() {
 
   async function handleCopyForGC(setlist: SetlistItem) {
     const lines: string[] = [];
-    lines.push(`🎄 *LAMBAC PRAISE TEAM LINEUP* 🎶`);
-    lines.push(`📌 *${setlist.name || "Worship Service"}*`);
-    lines.push(`📅 Date: ${setlist.date ? formatReadableDate(setlist.date) : "TBA"}`);
-    lines.push("");
+    lines.push(`*LAMBAC PRAISE TEAM LINEUP*`);
+    lines.push(`*${setlist.name || "Worship Service"}*`);
+    lines.push(`Date: ${setlist.date ? formatReadableDate(setlist.date) : "TBA"}`);
+    lines.push(``);
 
-    lines.push(`🎤 *VOCALS*`);
-    lines.push(`• Song Leader: ${setlist.song_leader || "—"}`);
-    lines.push(`• Backup: ${setlist.backup_singers || "—"}`);
-    lines.push("");
+    lines.push(`*VOCALS*`);
+    lines.push(`- Song Leader: ${setlist.song_leader || "-"}`);
+    lines.push(`- Backup: ${setlist.backup_singers || "-"}`);
+    lines.push(``);
 
-    lines.push(`🎸 *MUSICIANS*`);
-    lines.push(`• Drums: ${setlist.drummer || "—"}`);
-    lines.push(`• Electric Guitar: ${setlist.guitar || "—"}`);
-    lines.push(`• Acoustic Guitar: ${setlist.acoustic || "—"}`);
-    lines.push(`• Piano / Keys: ${setlist.piano || "—"}`);
-    lines.push(`• Bass: ${setlist.bass || "—"}`);
-    lines.push("");
+    lines.push(`*MUSICIANS*`);
+    lines.push(`- Drums: ${setlist.drummer || "-"}`);
+    lines.push(`- Electric Guitar: ${setlist.guitar || "-"}`);
+    lines.push(`- Acoustic Guitar: ${setlist.acoustic || "-"}`);
+    lines.push(`- Piano / Keys: ${setlist.piano || "-"}`);
+    lines.push(`- Bass: ${setlist.bass || "-"}`);
+    lines.push(``);
 
-    lines.push(`🎼 *SONG LINEUP*`);
+    lines.push(`*SONG LINEUP*`);
     const songRows = setlist.setlist_songs || [];
     if (songRows.length === 0) {
-      lines.push(`(No songs added yet)`);
+      lines.push(`No songs added yet.`);
     } else {
       songRows.forEach((row, idx) => {
         const s = getSongObj(row);
         if (!s) return;
-        const keyTxt = s.original_key ? ` [Key: ${s.original_key}]` : "";
-        const cueTxt = row.arrangement_note ? ` — _(${row.arrangement_note})_` : "";
+        const keyTxt = s.original_key ? ` (Key: ${s.original_key})` : "";
+        const cueTxt = row.arrangement_note ? ` - Cue: ${row.arrangement_note}` : "";
         lines.push(`${idx + 1}. ${s.title}${keyTxt}${cueTxt}`);
       });
     }
 
-    lines.push("");
-    lines.push(`✨ View chords & Stage Mode: https://lcoc-praiseteam-app.vercel.app/`);
+    lines.push(``);
+    lines.push(`View chords & Stage Mode: https://lcoc-praiseteam-app.vercel.app/`);
 
     const formattedText = lines.join("\n");
 
     try {
-      await navigator.clipboard.writeText(formattedText);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(formattedText);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = formattedText;
+        textArea.style.position = "fixed";
+        textArea.style.left = "-999999px";
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+
       setCopiedSetlistId(setlist.id);
       setMessage({
         type: "success",
-        text: "Lineup copied! Ready to paste in Messenger GC.",
+        text: "Lineup copied! Ready to paste in GC.",
       });
       setTimeout(() => {
         setCopiedSetlistId((prev) => (prev === setlist.id ? null : prev));
@@ -845,7 +857,7 @@ export default function SetlistsPage() {
     } catch {
       setMessage({
         type: "error",
-        text: "Unable to copy automatically. Please allow clipboard permission.",
+        text: "Unable to copy automatically. Please try again.",
       });
     }
   }
