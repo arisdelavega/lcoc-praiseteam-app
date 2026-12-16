@@ -26,6 +26,13 @@ type SongRequest = {
   created_at: string;
 };
 
+type SungOccurrence = {
+  date: string;
+  setlistName: string;
+};
+
+type SongUsageMap = Record<string, SungOccurrence[]>;
+
 const CHORDS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const ENHARMONIC_EQUIV: Record<string, string> = {
@@ -40,6 +47,17 @@ const ENHARMONIC_EQUIV: Record<string, string> = {
   Bb: "A#",
   "B#": "C",
 };
+
+function formatReadableDate(dateStr: string) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 function normalizeTabs(text: string, tabSize = 4) {
   return text.replace(/\t/g, " ".repeat(tabSize));
@@ -153,6 +171,7 @@ export default function SongsPage() {
 
   // Song Bank state
   const [songs, setSongs] = useState<Song[]>([]);
+  const [songUsageMap, setSongUsageMap] = useState<SongUsageMap>({});
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [openSongId, setOpenSongId] = useState<string | null>(null);
@@ -194,21 +213,56 @@ export default function SongsPage() {
         setCurrentUserName(resolvedName);
       }
 
-      await Promise.all([loadSongs(), loadRequests()]);
+      await Promise.all([loadSongsAndHistory(), loadRequests()]);
     }
     init();
   }, []);
 
-  async function loadSongs() {
+  async function loadSongsAndHistory() {
     setLoading(true);
     setErrorMsg(null);
-    const { data, error } = await supabase.from("songs").select("*");
-    if (error) {
-      console.error("Supabase error:", error.message);
+
+    const [{ data: songData, error: songError }, { data: setlistSongsData, error: historyError }] =
+      await Promise.all([
+        supabase.from("songs").select("*"),
+        supabase
+          .from("setlist_songs")
+          .select("song_id, setlists(date, name)")
+          .order("id", { ascending: false }),
+      ]);
+
+    if (songError) {
+      console.error("Supabase error:", songError.message);
       setErrorMsg("Unable to load songs right now. Please try again.");
-    } else {
-      setSongs((data as Song[]) || []);
+      setLoading(false);
+      return;
     }
+
+    setSongs((songData as Song[]) || []);
+
+    if (!historyError && Array.isArray(setlistSongsData)) {
+      const map: SongUsageMap = {};
+
+      for (const row of setlistSongsData as any[]) {
+        const songId = row?.song_id;
+        const sl = Array.isArray(row?.setlists) ? row.setlists[0] : row?.setlists;
+        if (!songId || !sl?.date) continue;
+
+        if (!map[songId]) map[songId] = [];
+        map[songId].push({
+          date: sl.date,
+          setlistName: sl.name || "Worship Service",
+        });
+      }
+
+      // I-sort mula pinakabagong petsa pababa
+      Object.keys(map).forEach((songId) => {
+        map[songId].sort((a, b) => b.date.localeCompare(a.date));
+      });
+
+      setSongUsageMap(map);
+    }
+
     setLoading(false);
   }
 
@@ -272,7 +326,6 @@ export default function SongsPage() {
       ? currentUpvotes.filter((id) => id !== currentUserId)
       : [...currentUpvotes, currentUserId];
 
-    // Optimistic UI update
     setRequests((prev) =>
       prev.map((item) => (item.id === req.id ? { ...item, upvotes: updatedUpvotes } : item))
     );
@@ -358,12 +411,11 @@ export default function SongsPage() {
             </h1>
             <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
               {activeTab === "bank"
-                ? "Search songs, view lyrics and chords, and transpose to your preferred key."
+                ? "Check last-sung dates, view lyrics & chords, and transpose to your key."
                 : "Suggest new worship songs for the team to learn and upvote your favorites."}
             </p>
           </div>
 
-          {/* Mode Tabs */}
           <div className="inline-flex p-1 rounded-2xl bg-slate-900/90 border border-amber-400/25 self-start sm:self-auto">
             <button
               type="button"
@@ -450,7 +502,7 @@ export default function SongsPage() {
 
             {loading ? (
               <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-amber-200/80 animate-pulse">
-                ✨ Loading songs...
+                ✨ Loading songs &amp; history...
               </div>
             ) : errorMsg ? (
               <div className="rounded-2xl bg-rose-500/15 border border-rose-400/35 p-6 text-center text-sm text-rose-200">
@@ -470,6 +522,9 @@ export default function SongsPage() {
                       ? getTransposeSteps(song.original_key, targetKey)
                       : 0;
 
+                  const usageList = songUsageMap[song.id] || [];
+                  const lastSungItem = usageList[0] || null;
+
                   return (
                     <article
                       key={song.id}
@@ -481,7 +536,7 @@ export default function SongsPage() {
                         aria-expanded={isOpen}
                         className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-4 text-left hover:bg-white/[0.03] transition cursor-pointer"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-sm sm:text-lg text-amber-200 truncate">
                               {song.title}
@@ -492,11 +547,30 @@ export default function SongsPage() {
                               </span>
                             )}
                           </div>
-                          {(song.artist || song.category) && (
-                            <p className="text-xs text-slate-400 mt-0.5 truncate">
-                              {[song.artist, song.category].filter(Boolean).join(" • ")}
-                            </p>
-                          )}
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            {(song.artist || song.category) && (
+                              <span className="text-slate-400 truncate">
+                                {[song.artist, song.category].filter(Boolean).join(" • ")}
+                              </span>
+                            )}
+
+                            {/* Last Sung Badge */}
+                            {lastSungItem ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-200 border border-emerald-400/25 text-[11px] font-medium">
+                                <span>🕒 Last sung: {formatReadableDate(lastSungItem.date)}</span>
+                                {usageList.length > 1 && (
+                                  <span className="text-emerald-300/80">
+                                    ({usageList.length}x)
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-400 border border-white/10 text-[11px]">
+                                🕒 Not yet in setlist history
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-amber-400/20 text-xs text-amber-200 shrink-0">
@@ -530,6 +604,29 @@ export default function SongsPage() {
                               </button>
                             )}
                           </div>
+
+                          {/* Recent Sung History List */}
+                          {usageList.length > 0 && (
+                            <div className="rounded-xl bg-slate-900/80 border border-emerald-400/20 px-3.5 py-2.5">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 mb-1.5">
+                                Recent Setlist History ({usageList.length}{" "}
+                                {usageList.length === 1 ? "time" : "times"})
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {usageList.slice(0, 5).map((occ, i) => (
+                                  <span
+                                    key={`${occ.date}-${i}`}
+                                    className="text-xs px-2.5 py-1 rounded-lg bg-slate-800/90 border border-white/10 text-slate-200"
+                                  >
+                                    <strong className="text-amber-200">
+                                      {formatReadableDate(occ.date)}
+                                    </strong>{" "}
+                                    • {occ.setlistName}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
                           <div>
                             <div className="flex items-center justify-between mb-2">
@@ -592,7 +689,6 @@ export default function SongsPage() {
         {/* ========================================================= */}
         {activeTab === "requests" && (
           <div className="space-y-6">
-            {/* Submit New Suggestion Card */}
             <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
               <h2 className="text-base sm:text-lg font-bold text-amber-200 mb-1 flex items-center gap-2">
                 <span>💡</span>
@@ -696,7 +792,6 @@ export default function SongsPage() {
               )}
             </section>
 
-            {/* Leaderboard / List of Suggested Songs */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base sm:text-lg font-bold text-amber-200">
@@ -774,7 +869,6 @@ export default function SongsPage() {
                         </div>
                       </div>
 
-                      {/* Upvote Button */}
                       <button
                         type="button"
                         onClick={() => handleToggleUpvote(req)}

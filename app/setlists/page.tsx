@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "../../lib/supabaseClient";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import NavbarTopRight from "../../components/NavbarTopRight";
 
 type SongItem = {
@@ -30,6 +30,11 @@ type SetlistItem = {
   piano: string | null;
   bass: string | null;
   setlist_songs: SetlistSongRow[];
+};
+
+type SungEntry = {
+  date: string;
+  setlistName: string;
 };
 
 const CACHE_KEY_SONGS = "lambac_praise_cache_songs_v1";
@@ -229,6 +234,17 @@ function formatReadableDate(dateStr: string) {
   });
 }
 
+function formatShortDate(dateStr: string) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 function formatSyncTime(isoStr: string | null) {
   if (!isoStr) return "";
   try {
@@ -300,6 +316,35 @@ export default function SetlistsPage() {
   const [scrollSpeed, setScrollSpeed] = useState<number>(1);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const wakeLockRef = useRef<any>(null);
+
+  // --- SONG HISTORY MAP FROM ALL SETLISTS ---
+  const songHistoryById = useMemo(() => {
+    const map: Record<string, SungEntry[]> = {};
+    for (const sl of setlists) {
+      if (!sl.date) continue;
+      for (const row of sl.setlist_songs || []) {
+        const sId = row.song_id || getSongObj(row)?.id;
+        if (!sId) continue;
+        if (!map[sId]) map[sId] = [];
+        map[sId].push({
+          date: sl.date,
+          setlistName: sl.name || "Worship Service",
+        });
+      }
+    }
+    Object.keys(map).forEach((sId) => {
+      map[sId].sort((a, b) => b.date.localeCompare(a.date));
+    });
+    return map;
+  }, [setlists]);
+
+  // Helper para hanapin ang huling beses na nakanta ang song bago ang isang reference date
+  function getLastSungBefore(songId: string, referenceDate?: string): SungEntry | null {
+    const entries = songHistoryById[songId] || [];
+    if (entries.length === 0) return null;
+    if (!referenceDate) return entries[0];
+    return entries.find((e) => e.date < referenceDate) || null;
+  }
 
   function hydrateFromCache() {
     try {
@@ -684,7 +729,6 @@ export default function SetlistsPage() {
     }
   }
 
-  // --- ONE-TAP COPY LINEUP FOR MESSENGER GC ---
   async function handleCopyForGC(setlist: SetlistItem) {
     const lines: string[] = [];
     lines.push(`🎄 *LAMBAC PRAISE TEAM LINEUP* 🎶`);
@@ -968,7 +1012,7 @@ export default function SetlistsPage() {
             Setlists &amp; Lineups
           </h1>
           <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
-            Assign song leaders &amp; musicians, copy lineups for Messenger GC, and launch Tablet Stage Mode.
+            Assign song leaders &amp; musicians, check last-sung dates, copy lineups for GC, and open Stage Mode.
           </p>
         </div>
 
@@ -1099,7 +1143,7 @@ export default function SetlistsPage() {
             </div>
           </div>
 
-          {/* Song Selector */}
+          {/* Song Selector with Last Sung indicator */}
           <div className="mb-4">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-amber-200/80">
@@ -1124,12 +1168,14 @@ export default function SetlistsPage() {
               className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 mb-2 focus:outline-none focus:border-amber-400"
             />
 
-            <div className="max-h-48 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/70 p-2 space-y-1">
+            <div className="max-h-52 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/70 p-2 space-y-1">
               {filteredSongs.length === 0 ? (
                 <p className="text-xs text-slate-500 py-3 text-center">No matching songs found.</p>
               ) : (
                 filteredSongs.map((song) => {
                   const checked = selectedSongs.includes(song.id);
+                  const lastSung = getLastSungBefore(song.id, date || undefined);
+
                   return (
                     <label
                       key={song.id}
@@ -1156,11 +1202,23 @@ export default function SetlistsPage() {
                         />
                         <span className="truncate font-medium">{song.title}</span>
                       </span>
-                      {song.original_key && (
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-400/20 shrink-0">
-                          Key: {song.original_key}
-                        </span>
-                      )}
+
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {lastSung ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
+                            Last: {formatShortDate(lastSung.date)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-white/10">
+                            New / First time
+                          </span>
+                        )}
+                        {song.original_key && (
+                          <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-400/20">
+                            {song.original_key}
+                          </span>
+                        )}
+                      </span>
                     </label>
                   );
                 })
@@ -1274,6 +1332,8 @@ export default function SetlistsPage() {
                             const song = getSongObj(s);
                             if (!song) return null;
 
+                            const lastSung = getLastSungBefore(song.id, setlist.date || undefined);
+
                             return (
                               <li
                                 key={`${s.song_id}-${idx}`}
@@ -1291,6 +1351,15 @@ export default function SetlistsPage() {
                                       {song.original_key && (
                                         <span className="text-[11px] px-2 py-0.5 rounded bg-slate-900 text-amber-300 border border-amber-400/25">
                                           Key: {song.original_key}
+                                        </span>
+                                      )}
+                                      {lastSung ? (
+                                        <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
+                                          🕒 Last sung: {formatShortDate(lastSung.date)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-900/90 text-slate-400 border border-white/10">
+                                          ✨ First time in setlists
                                         </span>
                                       )}
                                     </div>
@@ -1364,7 +1433,7 @@ export default function SetlistsPage() {
                     </div>
                   )}
 
-                  {/* Footer Action Buttons (Always visible even when collapsed!) */}
+                  {/* Footer Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 mt-4 pt-3 border-t border-white/10">
                     <button
                       type="button"
@@ -1375,7 +1444,7 @@ export default function SetlistsPage() {
                           : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border-sky-400/35"
                       }`}
                     >
-                      {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup for Messenger "}
+                      {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup for GC"}
                     </button>
 
                     <button
@@ -1685,26 +1754,40 @@ export default function SetlistsPage() {
             <div className="max-h-44 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/65 p-2 mb-4 space-y-1">
               {filteredEditSongs.map((song) => {
                 const checked = editSelectedSongs.includes(song.id);
+                const lastSung = getLastSungBefore(song.id, editDate || undefined);
+
                 return (
                   <label
                     key={song.id}
-                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-white/5 text-sm cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/5 text-sm cursor-pointer"
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setEditSelectedSongs((prev) =>
-                            prev.includes(song.id) ? prev : [...prev, song.id]
-                          );
-                        } else {
-                          setEditSelectedSongs((prev) => prev.filter((id) => id !== song.id));
-                        }
-                      }}
-                      className="w-4 h-4 rounded accent-amber-500"
-                    />
-                    <span className="truncate">{song.title}</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setEditSelectedSongs((prev) =>
+                              prev.includes(song.id) ? prev : [...prev, song.id]
+                            );
+                          } else {
+                            setEditSelectedSongs((prev) => prev.filter((id) => id !== song.id));
+                          }
+                        }}
+                        className="w-4 h-4 rounded accent-amber-500"
+                      />
+                      <span className="truncate">{song.title}</span>
+                    </span>
+
+                    {lastSung ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25 shrink-0">
+                        Last: {formatShortDate(lastSung.date)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-white/10 shrink-0">
+                        First time
+                      </span>
+                    )}
                   </label>
                 );
               })}
