@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "../../lib/supabaseClient";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import NavbarTopRight from "../../components/NavbarTopRight";
 
 type Song = {
@@ -33,6 +33,13 @@ type SungOccurrence = {
 
 type SongUsageMap = Record<string, SungOccurrence[]>;
 
+type SetlistHistoryRow = {
+  song_id: string | null;
+  setlists: { date: string | null; name: string | null } | { date: string | null; name: string | null }[] | null;
+};
+
+type SongSortMode = "title" | "least_recent" | "most_used";
+
 const CHORDS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const ENHARMONIC_EQUIV: Record<string, string> = {
@@ -57,6 +64,16 @@ function formatReadableDate(dateStr: string) {
     day: "numeric",
     year: "numeric",
   });
+}
+
+function isSafeHttpUrl(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 function normalizeTabs(text: string, tabSize = 4) {
@@ -123,6 +140,64 @@ function isChordLine(line: string): boolean {
   return isChordSequence(trimmed);
 }
 
+function isSectionHeaderLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  if (/^\[.*\]$/.test(trimmed)) return true;
+  if (/^(verse|chorus|pre-chorus|bridge|intro|outro|interlude|tag|refrain)\b/i.test(trimmed)) {
+    const colonMatch = trimmed.match(/^([A-Za-z0-9\s-]+):\s*(.+)$/);
+    if (colonMatch && isChordSequence(colonMatch[2])) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function renderColoredLyrics(lyricsText: string) {
+  return lyricsText.split("\n").map((line, lineIdx) => {
+    if (!line.trim()) {
+      return (
+        <div key={lineIdx} className="h-3.5">
+          {"\u00A0"}
+        </div>
+      );
+    }
+
+    if (isSectionHeaderLine(line)) {
+      return (
+        <div key={lineIdx} className="text-emerald-300 font-bold tracking-wide">
+          {line}
+        </div>
+      );
+    }
+
+    if (isChordLine(line)) {
+      const prefixMatch = line.match(/^(\s*[A-Za-z0-9\s-]+:\s*)(.*)$/);
+      if (prefixMatch) {
+        return (
+          <div key={lineIdx} className="font-bold">
+            <span className="text-emerald-300">{prefixMatch[1]}</span>
+            <span className="text-amber-300">{prefixMatch[2]}</span>
+          </div>
+        );
+      }
+
+      return (
+        <div key={lineIdx} className="text-amber-300 font-bold">
+          {line}
+        </div>
+      );
+    }
+
+    return (
+      <div key={lineIdx} className="text-amber-50/95">
+        {line}
+      </div>
+    );
+  });
+}
+
 function transposeChordPart(part: string, steps: number): string {
   const singleChordRegex = /([A-G][b#]?)(m|maj|min|dim|aug|sus\d*|add\d+|\d+)*/g;
 
@@ -178,6 +253,9 @@ export default function SongsPage() {
   const [targetKey, setTargetKey] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [sortMode, setSortMode] = useState<SongSortMode>("title");
+  const [lyricFontSize, setLyricFontSize] = useState<number>(14);
+  const [copiedSongId, setCopiedSongId] = useState<string | null>(null);
 
   // Song Requests / Suggestion Box state
   const [requests, setRequests] = useState<SongRequest[]>([]);
@@ -191,6 +269,67 @@ export default function SongsPage() {
   const [reqMessage, setReqMessage] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
+
+  const loadSongsAndHistory = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+
+    const [{ data: songData, error: songError }, { data: setlistSongsData, error: historyError }] =
+      await Promise.all([
+        supabase.from("songs").select("*"),
+        supabase
+          .from("setlist_songs")
+          .select("song_id, setlists(date, name)")
+          .order("id", { ascending: false }),
+      ]);
+
+    if (songError) {
+      console.error("Supabase error:", songError.message);
+      setErrorMsg("Unable to load songs right now. Please try again.");
+      setLoading(false);
+      return;
+    }
+
+    setSongs((songData as Song[]) || []);
+
+    if (!historyError && Array.isArray(setlistSongsData)) {
+      const map: SongUsageMap = {};
+
+      for (const row of setlistSongsData as SetlistHistoryRow[]) {
+        const songId = row?.song_id;
+        const sl = Array.isArray(row?.setlists) ? row.setlists[0] : row?.setlists;
+        if (!songId || !sl?.date) continue;
+
+        if (!map[songId]) map[songId] = [];
+        map[songId].push({
+          date: sl.date,
+          setlistName: sl.name || "Worship Service",
+        });
+      }
+
+      // Sort newest date first
+      Object.keys(map).forEach((songId) => {
+        map[songId].sort((a, b) => b.date.localeCompare(a.date));
+      });
+
+      setSongUsageMap(map);
+    }
+
+    setLoading(false);
+  }, []);
+
+  const loadRequests = useCallback(async () => {
+    setLoadingRequests(true);
+    const { data, error } = await supabase
+      .from("song_requests")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error && data) {
+      setRequests(data as SongRequest[]);
+    }
+    setLoadingRequests(false);
+  }, []);
 
   useEffect(() => {
     async function init() {
@@ -216,72 +355,20 @@ export default function SongsPage() {
       await Promise.all([loadSongsAndHistory(), loadRequests()]);
     }
     init();
-  }, []);
-
-  async function loadSongsAndHistory() {
-    setLoading(true);
-    setErrorMsg(null);
-
-    const [{ data: songData, error: songError }, { data: setlistSongsData, error: historyError }] =
-      await Promise.all([
-        supabase.from("songs").select("*"),
-        supabase
-          .from("setlist_songs")
-          .select("song_id, setlists(date, name)")
-          .order("id", { ascending: false }),
-      ]);
-
-    if (songError) {
-      console.error("Supabase error:", songError.message);
-      setErrorMsg("Unable to load songs right now. Please try again.");
-      setLoading(false);
-      return;
-    }
-
-    setSongs((songData as Song[]) || []);
-
-    if (!historyError && Array.isArray(setlistSongsData)) {
-      const map: SongUsageMap = {};
-
-      for (const row of setlistSongsData as any[]) {
-        const songId = row?.song_id;
-        const sl = Array.isArray(row?.setlists) ? row.setlists[0] : row?.setlists;
-        if (!songId || !sl?.date) continue;
-
-        if (!map[songId]) map[songId] = [];
-        map[songId].push({
-          date: sl.date,
-          setlistName: sl.name || "Worship Service",
-        });
-      }
-
-      // I-sort mula pinakabagong petsa pababa
-      Object.keys(map).forEach((songId) => {
-        map[songId].sort((a, b) => b.date.localeCompare(a.date));
-      });
-
-      setSongUsageMap(map);
-    }
-
-    setLoading(false);
-  }
-
-  async function loadRequests() {
-    setLoadingRequests(true);
-    const { data, error } = await supabase
-      .from("song_requests")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      setRequests(data as SongRequest[]);
-    }
-    setLoadingRequests(false);
-  }
+  }, [loadSongsAndHistory, loadRequests]);
 
   async function handleAddRequest() {
     if (!reqTitle.trim()) {
       setReqMessage({ type: "error", text: "Please enter the song title." });
+      return;
+    }
+
+    const cleanUrl = reqYoutube.trim();
+    if (cleanUrl && !isSafeHttpUrl(cleanUrl)) {
+      setReqMessage({
+        type: "error",
+        text: "Please enter a valid YouTube URL starting with https:// or http://.",
+      });
       return;
     }
 
@@ -295,7 +382,7 @@ export default function SongsPage() {
         title: reqTitle.trim(),
         artist: reqArtist.trim() || null,
         suggested_key: reqKey || null,
-        youtube_url: reqYoutube.trim() || null,
+        youtube_url: cleanUrl || null,
         notes: reqNotes.trim() || null,
         requested_by: currentUserName,
         user_id: currentUserId,
@@ -318,7 +405,13 @@ export default function SongsPage() {
   }
 
   async function handleToggleUpvote(req: SongRequest) {
-    if (!currentUserId) return;
+    if (!currentUserId) {
+      setReqMessage({
+        type: "error",
+        text: "Please log in first to vote on song requests.",
+      });
+      return;
+    }
     const currentUpvotes = Array.isArray(req.upvotes) ? req.upvotes : [];
     const hasUpvoted = currentUpvotes.includes(currentUserId);
 
@@ -345,6 +438,18 @@ export default function SongsPage() {
     const { error } = await supabase.from("song_requests").delete().eq("id", id);
     if (!error) {
       setRequests((prev) => prev.filter((r) => r.id !== id));
+    }
+  }
+
+  async function handleCopySong(song: Song, activeKey: string, transposedText: string) {
+    const header = `${song.title}${activeKey ? ` (Key: ${activeKey})` : ""}`;
+    const text = `${header}\n\n${transposedText}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSongId(song.id);
+      setTimeout(() => setCopiedSongId((prev) => (prev === song.id ? null : prev)), 2000);
+    } catch {
+      // Ignore clipboard failure
     }
   }
 
@@ -383,8 +488,23 @@ export default function SongsPage() {
         }`.toLowerCase();
         return searchable.includes(q);
       })
-      .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-  }, [songs, searchTerm, selectedCategory]);
+      .sort((a, b) => {
+        if (sortMode === "most_used") {
+          const countA = songUsageMap[a.id]?.length || 0;
+          const countB = songUsageMap[b.id]?.length || 0;
+          if (countB !== countA) return countB - countA;
+        } else if (sortMode === "least_recent") {
+          const lastA = songUsageMap[a.id]?.[0]?.date || "";
+          const lastB = songUsageMap[b.id]?.[0]?.date || "";
+          if (lastA !== lastB) {
+            if (!lastA) return -1;
+            if (!lastB) return 1;
+            return lastA.localeCompare(lastB);
+          }
+        }
+        return (a.title || "").localeCompare(b.title || "");
+      });
+  }, [songs, searchTerm, selectedCategory, sortMode, songUsageMap]);
 
   function handleToggleSong(songId: string) {
     setOpenSongId((prev) => {
@@ -416,30 +536,32 @@ export default function SongsPage() {
             </p>
           </div>
 
-          <div className="inline-flex p-1 rounded-2xl bg-slate-900/90 border border-amber-400/25 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => setActiveTab("bank")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                activeTab === "bank"
-                  ? "bg-amber-500 text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              🎸 Song Bank ({songs.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("requests")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "requests"
-                  ? "bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 text-white shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <span>💡</span>
-              <span>Requests ({requests.length})</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="inline-flex p-1 rounded-2xl bg-slate-900/90 border border-amber-400/25">
+              <button
+                type="button"
+                onClick={() => setActiveTab("bank")}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  activeTab === "bank"
+                    ? "bg-amber-500 text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                🎸 Song Bank ({songs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("requests")}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === "requests"
+                    ? "bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <span>💡</span>
+                <span>Requests ({requests.length})</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -449,24 +571,49 @@ export default function SongsPage() {
         {activeTab === "bank" && (
           <>
             <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-5 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md space-y-3">
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="Search title, artist, category, or key..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-                />
-                {searchTerm && (
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    placeholder="Search title, artist, category, or key..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm("")}
+                      aria-label="Clear search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 text-xs cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <select
+                    aria-label="Sort songs"
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SongSortMode)}
+                    className="px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-xs sm:text-sm text-amber-100 focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="title">Sort: A–Z</option>
+                    <option value="least_recent">Sort: Least Recently Sung</option>
+                    <option value="most_used">Sort: Most Used</option>
+                  </select>
+
                   <button
                     type="button"
-                    onClick={() => setSearchTerm("")}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 text-xs cursor-pointer"
+                    onClick={loadSongsAndHistory}
+                    disabled={loading}
+                    title="Refresh songs"
+                    className="px-3 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm text-amber-200 transition cursor-pointer disabled:opacity-50"
                   >
-                    ✕
+                    ↻
                   </button>
-                )}
+                </div>
               </div>
 
               {categories.length > 0 && (
@@ -524,6 +671,9 @@ export default function SongsPage() {
 
                   const usageList = songUsageMap[song.id] || [];
                   const lastSungItem = usageList[0] || null;
+                  const renderedText = isOpen
+                    ? transposeLyrics(song.lyrics || "No lyrics available.", steps)
+                    : "";
 
                   return (
                     <article
@@ -594,15 +744,42 @@ export default function SongsPage() {
                               )}
                             </div>
 
-                            {targetKey && targetKey !== song.original_key && (
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setTargetKey(null)}
-                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 font-medium transition cursor-pointer"
+                                onClick={() => setLyricFontSize((s) => Math.max(12, s - 2))}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold cursor-pointer"
                               >
-                                Reset to {song.original_key || "Original"}
+                                A-
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => setLyricFontSize((s) => Math.min(24, s + 2))}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold cursor-pointer"
+                              >
+                                A+
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopySong(song, activeKey, renderedText)}
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                                  copiedSongId === song.id
+                                    ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/40"
+                                    : "bg-sky-500/15 text-sky-200 border-sky-400/35 hover:bg-sky-500/25"
+                                }`}
+                              >
+                                {copiedSongId === song.id ? "✓ Copied" : "Copy"}
+                              </button>
+                              {targetKey && targetKey !== song.original_key && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTargetKey(null)}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 font-medium transition cursor-pointer"
+                                >
+                                  Reset to {song.original_key || "Original"}
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           {/* Recent Sung History List */}
@@ -621,7 +798,7 @@ export default function SongsPage() {
                                     <strong className="text-amber-200">
                                       {formatReadableDate(occ.date)}
                                     </strong>{" "}
-                                    • {occ.setlistName}
+                                    - {occ.setlistName}
                                   </span>
                                 ))}
                               </div>
@@ -671,9 +848,12 @@ export default function SongsPage() {
                             </div>
                           </div>
 
-                          <pre className="whitespace-pre font-mono text-xs sm:text-sm leading-relaxed p-3.5 sm:p-4 rounded-xl bg-[#070b12] text-amber-50/95 border border-amber-400/15 overflow-x-auto">
-                            {transposeLyrics(song.lyrics || "No lyrics available.", steps)}
-                          </pre>
+                          <div
+                            style={{ fontSize: `${lyricFontSize}px`, lineHeight: 1.55 }}
+                            className="whitespace-pre font-mono p-3.5 sm:p-4 rounded-xl bg-[#070b12] border border-amber-400/15 overflow-x-auto"
+                          >
+                            {renderColoredLyrics(renderedText)}
+                          </div>
                         </div>
                       )}
                     </article>
@@ -700,10 +880,11 @@ export default function SongsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
-                  <label className="block text-xs font-medium text-amber-200/80 mb-1">
+                  <label htmlFor="req-title" className="block text-xs font-medium text-amber-200/80 mb-1">
                     Song Title *
                   </label>
                   <input
+                    id="req-title"
                     type="text"
                     placeholder="e.g. Gratitude / O Come All Ye Faithful"
                     value={reqTitle}
@@ -713,10 +894,11 @@ export default function SongsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-amber-200/80 mb-1">
+                  <label htmlFor="req-artist" className="block text-xs font-medium text-amber-200/80 mb-1">
                     Artist / Worship Team
                   </label>
                   <input
+                    id="req-artist"
                     type="text"
                     placeholder="e.g. Brandon Lake / Hillsong"
                     value={reqArtist}
@@ -726,10 +908,11 @@ export default function SongsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-amber-200/80 mb-1">
+                  <label htmlFor="req-key" className="block text-xs font-medium text-amber-200/80 mb-1">
                     Suggested Key
                   </label>
                   <select
+                    id="req-key"
                     value={reqKey}
                     onChange={(e) => setReqKey(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
@@ -744,10 +927,11 @@ export default function SongsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-amber-200/80 mb-1">
+                  <label htmlFor="req-youtube" className="block text-xs font-medium text-amber-200/80 mb-1">
                     YouTube Reference Link
                   </label>
                   <input
+                    id="req-youtube"
                     type="url"
                     placeholder="https://youtube.com/watch?v=..."
                     value={reqYoutube}
@@ -758,10 +942,11 @@ export default function SongsPage() {
               </div>
 
               <div className="mb-4">
-                <label className="block text-xs font-medium text-amber-200/80 mb-1">
+                <label htmlFor="req-notes" className="block text-xs font-medium text-amber-200/80 mb-1">
                   Note for Song Leaders / Musicians (Optional)
                 </label>
                 <input
+                  id="req-notes"
                   type="text"
                   placeholder="e.g. Maganda ito para sa Christmas service / Opening upbeat song"
                   value={reqNotes}
@@ -781,6 +966,8 @@ export default function SongsPage() {
 
               {reqMessage && (
                 <p
+                  role="alert"
+                  aria-live="polite"
                   className={`mt-3 text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border ${
                     reqMessage.type === "success"
                       ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
@@ -797,6 +984,14 @@ export default function SongsPage() {
                 <h2 className="text-base sm:text-lg font-bold text-amber-200">
                   Team Song Suggestions (Sorted by Votes)
                 </h2>
+                <button
+                  type="button"
+                  onClick={loadRequests}
+                  disabled={loadingRequests}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/20 text-xs text-amber-200 cursor-pointer disabled:opacity-50"
+                >
+                  {loadingRequests ? "..." : "↻ Refresh"}
+                </button>
               </div>
 
               {loadingRequests ? (
@@ -812,6 +1007,7 @@ export default function SongsPage() {
                   const upvoteList = Array.isArray(req.upvotes) ? req.upvotes : [];
                   const hasUpvoted = currentUserId ? upvoteList.includes(currentUserId) : false;
                   const isOwner = currentUserId && req.user_id === currentUserId;
+                  const safeYt = isSafeHttpUrl(req.youtube_url) ? req.youtube_url!.trim() : null;
 
                   return (
                     <article
@@ -845,9 +1041,9 @@ export default function SongsPage() {
                         )}
 
                         <div className="flex flex-wrap items-center gap-3 pt-1">
-                          {req.youtube_url && (
+                          {safeYt && (
                             <a
-                              href={req.youtube_url}
+                              href={safeYt}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-200 border border-red-400/30 text-xs font-semibold transition"

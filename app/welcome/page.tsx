@@ -2,7 +2,7 @@
 
 import NavbarTopRight from "../../components/NavbarTopRight";
 import { supabase } from "../../lib/supabaseClient";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -19,6 +19,12 @@ type UpcomingSetlist = {
   bass: string | null;
 };
 
+type QuickStats = {
+  songsCount: number;
+  requestsCount: number;
+  upcomingCount: number;
+};
+
 function formatReadableDate(dateStr: string) {
   if (!dateStr) return "";
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -31,16 +37,38 @@ function formatReadableDate(dateStr: string) {
   });
 }
 
+function getCountdownLabel(dateStr: string): string {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(y, m - 1, d);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays <= 0) return "Today!";
+  if (diffDays === 1) return "Tomorrow";
+  return `In ${diffDays} days`;
+}
+
 export default function WelcomePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState<string>("");
   const [nextLineup, setNextLineup] = useState<UpcomingSetlist | null>(null);
   const [myRoles, setMyRoles] = useState<string[]>([]);
+  const [stats, setStats] = useState<QuickStats>({
+    songsCount: 0,
+    requestsCount: 0,
+    upcomingCount: 0,
+  });
 
   useEffect(() => {
+    let active = true;
+
     async function checkSessionAndSchedule() {
       const { data } = await supabase.auth.getSession();
+      if (!active) return;
+
       if (!data.session) {
         router.replace("/login");
         return;
@@ -48,12 +76,38 @@ export default function WelcomePage() {
 
       const user = data.session.user;
 
-      // 1. Kunin ang pangalan sa 'profiles' table
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(now.getDate()).padStart(2, "0")}`;
+
+      // Fetch profile, upcoming setlists, and quick counts in parallel
+      const [
+        { data: profile },
+        { data: upcomingList },
+        { count: songsCount },
+        { count: requestsCount },
+        { count: upcomingCount },
+      ] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase
+          .from("setlists")
+          .select(
+            "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass"
+          )
+          .gte("date", todayStr)
+          .order("date", { ascending: true })
+          .limit(5),
+        supabase.from("songs").select("id", { count: "exact", head: true }),
+        supabase.from("song_requests").select("id", { count: "exact", head: true }),
+        supabase
+          .from("setlists")
+          .select("id", { count: "exact", head: true })
+          .gte("date", todayStr),
+      ]);
+
+      if (!active) return;
 
       const profileName =
         profile?.full_name ||
@@ -72,22 +126,11 @@ export default function WelcomePage() {
 
       const resolvedName = (profileName || metaName || fallbackEmailName).trim();
       setUserName(resolvedName);
-
-      // 2. Kunin ang upcoming setlists mula ngayong araw
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-        2,
-        "0"
-      )}-${String(now.getDate()).padStart(2, "0")}`;
-
-      const { data: upcomingList } = await supabase
-        .from("setlists")
-        .select(
-          "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass"
-        )
-        .gte("date", todayStr)
-        .order("date", { ascending: true })
-        .limit(5);
+      setStats({
+        songsCount: songsCount ?? 0,
+        requestsCount: requestsCount ?? 0,
+        upcomingCount: upcomingCount ?? 0,
+      });
 
       if (upcomingList && upcomingList.length > 0) {
         const searchTokens = resolvedName
@@ -102,8 +145,6 @@ export default function WelcomePage() {
           return searchTokens.some((token: string) => lower.includes(token));
         };
 
-        // Prioritahin ang pinakamalapit na upcoming setlist kung saan naka-assign ang user,
-        // o kaya ang pinakaunang upcoming setlist kung wala pang direct match
         let targetSetlist = upcomingList[0] as UpcomingSetlist;
         let detectedRoles: string[] = [];
 
@@ -132,20 +173,25 @@ export default function WelcomePage() {
     }
 
     checkSessionAndSchedule();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
-  // Helper para mag-build ng listahan ng assigned roles na ipapakita direkta sa card
-  const lineupAssignments = nextLineup
-    ? [
-        { icon: "🎤", role: "Song Leader", person: nextLineup.song_leader, isVocal: true },
-        { icon: "🎶", role: "Backup", person: nextLineup.backup_singers, isVocal: true },
-        { icon: "🥁", role: "Drums", person: nextLineup.drummer, isVocal: false },
-        { icon: "🎸", role: "Electric", person: nextLineup.guitar, isVocal: false },
-        { icon: "🪕", role: "Acoustic", person: nextLineup.acoustic, isVocal: false },
-        { icon: "🎹", role: "Keys", person: nextLineup.piano, isVocal: false },
-        { icon: "🎸", role: "Bass", person: nextLineup.bass, isVocal: false },
-      ]
-    : [];
+  const lineupAssignments = useMemo(() => {
+    if (!nextLineup) return [];
+    return [
+      { icon: "🎤", role: "Song Leader", matchKey: "Song Leader", person: nextLineup.song_leader, isVocal: true },
+      { icon: "🎶", role: "Backup", matchKey: "Backup Singer", person: nextLineup.backup_singers, isVocal: true },
+      { icon: "🥁", role: "Drums", matchKey: "Drummer", person: nextLineup.drummer, isVocal: false },
+      { icon: "🎸", role: "Electric", matchKey: "Electric Guitar", person: nextLineup.guitar, isVocal: false },
+      { icon: "🪕", role: "Acoustic", matchKey: "Acoustic Guitar", person: nextLineup.acoustic, isVocal: false },
+      { icon: "🎹", role: "Keys", matchKey: "Piano / Keys", person: nextLineup.piano, isVocal: false },
+      { icon: "🎸", role: "Bass", matchKey: "Bass", person: nextLineup.bass, isVocal: false },
+    ];
+  }, [nextLineup]);
+
+  const countdownLabel = nextLineup ? getCountdownLabel(nextLineup.date) : "";
 
   if (loading) {
     return (
@@ -161,7 +207,7 @@ export default function WelcomePage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between relative bg-[#090d16] text-white overflow-x-hidden selection:bg-amber-500 selection:text-slate-950">
-      <style jsx>{`
+      <style>{`
         @keyframes snowfall {
           0% {
             transform: translateY(-10vh) translateX(0);
@@ -259,6 +305,22 @@ export default function WelcomePage() {
           Manage weekly worship setlists, request new worship songs, and update your team availability in one place.
         </p>
 
+        {/* Live Team Quick Stats */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full max-w-3xl mb-4 sm:mb-5">
+          <div className="rounded-xl bg-slate-900/70 border border-amber-400/20 px-3 py-2 text-center backdrop-blur-md">
+            <p className="text-base sm:text-xl font-extrabold text-amber-300">{stats.upcomingCount}</p>
+            <p className="text-[10px] sm:text-xs text-slate-400">Upcoming Setlists</p>
+          </div>
+          <div className="rounded-xl bg-slate-900/70 border border-emerald-400/20 px-3 py-2 text-center backdrop-blur-md">
+            <p className="text-base sm:text-xl font-extrabold text-emerald-300">{stats.songsCount}</p>
+            <p className="text-[10px] sm:text-xs text-slate-400">Songs in Bank</p>
+          </div>
+          <div className="rounded-xl bg-slate-900/70 border border-white/10 px-3 py-2 text-center backdrop-blur-md">
+            <p className="text-base sm:text-xl font-extrabold text-sky-300">{stats.requestsCount}</p>
+            <p className="text-[10px] sm:text-xs text-slate-400">Song Requests</p>
+          </div>
+        </div>
+
         {/* --- MY UPCOMING SCHEDULE & ASSIGNED LINEUP CARD --- */}
         <div className="w-full max-w-3xl mb-5 sm:mb-6">
           {nextLineup ? (
@@ -266,7 +328,7 @@ export default function WelcomePage() {
               href="/setlists"
               className="group block rounded-2xl bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-emerald-500/15 border border-amber-400/35 hover:border-amber-300/70 p-4 sm:px-6 sm:py-5 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-all space-y-3.5"
             >
-              {/* Top Row: Service Title + Date + CTA */}
+              {/* Top Row: Service Title + Date + Countdown + CTA */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -281,6 +343,11 @@ export default function WelcomePage() {
                     <span className="text-xs font-semibold text-emerald-300">
                       {formatReadableDate(nextLineup.date)}
                     </span>
+                    {countdownLabel && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
+                        {countdownLabel}
+                      </span>
+                    )}
                   </div>
 
                   <p className="text-base sm:text-lg font-extrabold text-white tracking-tight">
@@ -298,20 +365,31 @@ export default function WelcomePage() {
               <div className="pt-3 border-t border-amber-400/15 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {lineupAssignments.map((item) => {
                   const hasAssignee = Boolean(item.person && item.person.trim());
+                  const isMyRole = myRoles.includes(item.matchKey);
+
                   return (
                     <div
                       key={item.role}
-                      className={`px-2.5 py-2 rounded-xl border text-xs flex flex-col justify-between ${
-                        hasAssignee
-                          ? item.isVocal
-                            ? "bg-amber-500/15 border-amber-400/35"
-                            : "bg-slate-800/80 border-white/10"
-                          : "bg-slate-950/50 border-white/5 opacity-60"
+                      className={`px-2.5 py-2 rounded-xl border text-xs flex flex-col justify-between transition ${
+                        isMyRole
+                          ? "bg-amber-500/25 border-amber-300 ring-1 ring-amber-300/60"
+                          : hasAssignee
+                            ? item.isVocal
+                              ? "bg-amber-500/15 border-amber-400/35"
+                              : "bg-slate-800/80 border-white/10"
+                            : "bg-slate-950/50 border-white/5 opacity-60"
                       }`}
                     >
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/85 flex items-center gap-1">
-                        <span>{item.icon}</span>
-                        <span>{item.role}</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/85 flex items-center justify-between gap-1">
+                        <span className="flex items-center gap-1">
+                          <span>{item.icon}</span>
+                          <span>{item.role}</span>
+                        </span>
+                        {isMyRole && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-300 text-slate-950 text-[9px] font-extrabold">
+                            YOU
+                          </span>
+                        )}
                       </span>
                       <span
                         className={`mt-0.5 font-bold truncate ${

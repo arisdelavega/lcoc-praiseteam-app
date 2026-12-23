@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "../../lib/supabaseClient";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import NavbarTopRight from "../../components/NavbarTopRight";
 
 type SongItem = {
@@ -38,9 +38,15 @@ type SungEntry = {
   setlistName: string;
 };
 
+type WakeLockSentinelLike = {
+  release: () => Promise<void>;
+};
+
 const CACHE_KEY_SONGS = "lambac_praise_cache_songs_v1";
 const CACHE_KEY_SETLISTS = "lambac_praise_cache_setlists_v1";
 const CACHE_KEY_SYNCED_AT = "lambac_praise_cache_synced_at_v1";
+const STAGE_FONT_KEY = "lambac_stage_font_size_v1";
+const STAGE_WRAP_KEY = "lambac_stage_wrap_lines_v1";
 
 const CHORDS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
@@ -274,6 +280,7 @@ export default function SetlistsPage() {
   const [songSearch, setSongSearch] = useState("");
   const [setlistSearch, setSetlistSearch] = useState("");
   const [copiedSetlistId, setCopiedSetlistId] = useState<string | null>(null);
+  const [showCreateForm, setShowCreateForm] = useState(true);
 
   // Per-song Arrangement Cue drafts & saving state
   const [cueDrafts, setCueDrafts] = useState<Record<string, string>>({});
@@ -320,7 +327,8 @@ export default function SetlistsPage() {
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(1);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
-  const wakeLockRef = useRef<any>(null);
+  const createFormRef = useRef<HTMLElement | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
   const songHistoryById = useMemo(() => {
     const map: Record<string, SungEntry[]> = {};
@@ -342,14 +350,17 @@ export default function SetlistsPage() {
     return map;
   }, [setlists]);
 
-  function getLastSungBefore(songId: string, referenceDate?: string): SungEntry | null {
-    const entries = songHistoryById[songId] || [];
-    if (entries.length === 0) return null;
-    if (!referenceDate) return entries[0];
-    return entries.find((e) => e.date < referenceDate) || null;
-  }
+  const getLastSungBefore = useCallback(
+    (songId: string, referenceDate?: string): SungEntry | null => {
+      const entries = songHistoryById[songId] || [];
+      if (entries.length === 0) return null;
+      if (!referenceDate) return entries[0];
+      return entries.find((e) => e.date < referenceDate) || null;
+    },
+    [songHistoryById]
+  );
 
-  function hydrateFromCache() {
+  const hydrateFromCache = useCallback(() => {
     try {
       const cachedSongsRaw = window.localStorage.getItem(CACHE_KEY_SONGS);
       const cachedSetlistsRaw = window.localStorage.getItem(CACHE_KEY_SETLISTS);
@@ -369,100 +380,9 @@ export default function SetlistsPage() {
     } catch {
       return false;
     }
-  }
-
-  useEffect(() => {
-    hydrateFromCache();
-    loadData();
-
-    const handleOnline = () => {
-      setIsOfflineMode(false);
-      loadData();
-    };
-    const handleOffline = () => {
-      setIsOfflineMode(true);
-      hydrateFromCache();
-    };
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-
-    async function requestWakeLock() {
-      if (!stageSetlist) return;
-      try {
-        if ("wakeLock" in navigator && (navigator as any).wakeLock?.request) {
-          wakeLockRef.current = await (navigator as any).wakeLock.request("screen");
-        }
-      } catch {
-        // Ignore
-      }
-    }
-
-    if (stageSetlist && active) {
-      requestWakeLock();
-    } else if (wakeLockRef.current) {
-      wakeLockRef.current.release().catch(() => {});
-      wakeLockRef.current = null;
-    }
-
-    return () => {
-      active = false;
-      if (wakeLockRef.current) {
-        wakeLockRef.current.release().catch(() => {});
-        wakeLockRef.current = null;
-      }
-    };
-  }, [stageSetlist]);
-
-  useEffect(() => {
-    if (!stageSetlist || !autoScroll) return;
-
-    const intervalMs = 45;
-    const pxPerTick = scrollSpeed === 1 ? 0.6 : scrollSpeed === 2 ? 1.2 : 2.0;
-
-    const timer = window.setInterval(() => {
-      const el = stageScrollRef.current;
-      if (!el) return;
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) {
-        setAutoScroll(false);
-        return;
-      }
-      el.scrollTop += pxPerTick;
-    }, intervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [stageSetlist, autoScroll, scrollSpeed]);
-
-  function openStageMode(setlist: SetlistItem, startIndex = 0) {
-    setStageSetlist(setlist);
-    setStageSongIndex(startIndex);
-    setStageTargetKey(null);
-    setAutoScroll(false);
-    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
-  }
-
-  function closeStageMode() {
-    setAutoScroll(false);
-    setStageSetlist(null);
-    setStageTargetKey(null);
-  }
-
-  function selectStageSong(index: number) {
-    setAutoScroll(false);
-    setStageSongIndex(index);
-    setStageTargetKey(null);
-    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
-  }
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -539,6 +459,199 @@ export default function SetlistsPage() {
     } finally {
       setLoading(false);
     }
+  }, [hydrateFromCache]);
+
+  // Load saved Stage Mode preferences + initial data
+  useEffect(() => {
+    try {
+      const savedFont = window.localStorage.getItem(STAGE_FONT_KEY);
+      if (savedFont) {
+        const parsed = Number(savedFont);
+        if (parsed >= 14 && parsed <= 34) setStageFontSize(parsed);
+      }
+      const savedWrap = window.localStorage.getItem(STAGE_WRAP_KEY);
+      if (savedWrap === "true" || savedWrap === "false") {
+        setStageWrapLines(savedWrap === "true");
+      }
+    } catch {
+      // Ignore
+    }
+
+    hydrateFromCache();
+    loadData();
+
+    const handleOnline = () => {
+      setIsOfflineMode(false);
+      loadData();
+    };
+    const handleOffline = () => {
+      setIsOfflineMode(true);
+      hydrateFromCache();
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [hydrateFromCache, loadData]);
+
+  // Persist Stage Mode preferences
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STAGE_FONT_KEY, String(stageFontSize));
+      window.localStorage.setItem(STAGE_WRAP_KEY, String(stageWrapLines));
+    } catch {
+      // Ignore
+    }
+  }, [stageFontSize, stageWrapLines]);
+
+  // Screen WakeLock for Stage Mode
+  useEffect(() => {
+    let active = true;
+
+    async function requestWakeLock() {
+      if (!stageSetlist) return;
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> };
+        };
+        if (nav.wakeLock?.request) {
+          wakeLockRef.current = await nav.wakeLock.request("screen");
+        }
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (stageSetlist && active) {
+      requestWakeLock();
+    } else if (wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+
+    return () => {
+      active = false;
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+    };
+  }, [stageSetlist]);
+
+  // Auto-scroll loop
+  useEffect(() => {
+    if (!stageSetlist || !autoScroll) return;
+
+    const intervalMs = 45;
+    const pxPerTick = scrollSpeed === 1 ? 0.6 : scrollSpeed === 2 ? 1.2 : 2.0;
+
+    const timer = window.setInterval(() => {
+      const el = stageScrollRef.current;
+      if (!el) return;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) {
+        setAutoScroll(false);
+        return;
+      }
+      el.scrollTop += pxPerTick;
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [stageSetlist, autoScroll, scrollSpeed]);
+
+  const stageSongRows = stageSetlist?.setlist_songs || [];
+  const stageSongsList = useMemo(
+    () =>
+      stageSongRows
+        .map((row) => getSongObj(row))
+        .filter((s): s is SongItem => Boolean(s)),
+    [stageSongRows]
+  );
+
+  const selectStageSong = useCallback((index: number) => {
+    setAutoScroll(false);
+    setStageSongIndex(index);
+    setStageTargetKey(null);
+    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
+  }, []);
+
+  const closeStageMode = useCallback(() => {
+    setAutoScroll(false);
+    setStageSetlist(null);
+    setStageTargetKey(null);
+  }, []);
+
+  // Keyboard shortcuts for Stage Mode & Edit Modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if (e.key === "Escape") {
+        if (stageSetlist) {
+          closeStageMode();
+        } else if (editingSetlist) {
+          setEditingSetlist(null);
+        }
+        return;
+      }
+
+      if (!stageSetlist || isTyping) return;
+
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (stageSongIndex < stageSongsList.length - 1) {
+          selectStageSong(stageSongIndex + 1);
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (stageSongIndex > 0) {
+          selectStageSong(stageSongIndex - 1);
+        }
+      } else if (e.key === " ") {
+        e.preventDefault();
+        setAutoScroll((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [stageSetlist, stageSongIndex, stageSongsList.length, editingSetlist, closeStageMode, selectStageSong]);
+
+  function openStageMode(setlist: SetlistItem, startIndex = 0) {
+    setStageSetlist(setlist);
+    setStageSongIndex(startIndex);
+    setStageTargetKey(null);
+    setAutoScroll(false);
+    if (stageScrollRef.current) stageScrollRef.current.scrollTop = 0;
+  }
+
+  function reuseSetlistAsTemplate(setlist: SetlistItem) {
+    setName(`${setlist.name || "Worship Service"} (Copy)`);
+    setDate("");
+    setSongLeader(setlist.song_leader || "");
+    setBackupSingers(setlist.backup_singers || "");
+    setDrummer(setlist.drummer || "");
+    setGuitar(setlist.guitar || "");
+    setAcoustic(setlist.acoustic || "");
+    setPiano(setlist.piano || "");
+    setBass(setlist.bass || "");
+    setSelectedSongs((setlist.setlist_songs || []).map((r) => r.song_id));
+    setShowCreateForm(true);
+    setMessage({
+      type: "success",
+      text: "Setlist copied to the form above! Pick a new date and click Save Setlist.",
+    });
+    window.setTimeout(() => {
+      createFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
   }
 
   async function saveArrangementCue(
@@ -726,7 +839,16 @@ export default function SetlistsPage() {
         noteBySongId[r.song_id] = r.arrangement_note;
       }
 
-      await supabase.from("setlist_songs").delete().eq("setlist_id", editingSetlist.id);
+      const { error: delError } = await supabase
+        .from("setlist_songs")
+        .delete()
+        .eq("setlist_id", editingSetlist.id);
+
+      if (delError) {
+        setMessage({ type: "error", text: "Failed to update song list." });
+        setSavingEdit(false);
+        return;
+      }
 
       if (editSelectedSongs.length > 0) {
         const rows = editSelectedSongs.map((songId, index) => ({
@@ -772,7 +894,12 @@ export default function SetlistsPage() {
     setMessage(null);
 
     try {
-      await supabase.from("setlist_songs").delete().eq("setlist_id", setlist.id);
+      const { error: deleteError } = await supabase
+        .from("setlist_songs")
+        .delete()
+        .eq("setlist_id", setlist.id);
+      if (deleteError) throw deleteError;
+
       const rows = setlist.setlist_songs.map((s, index) => ({
         setlist_id: setlist.id,
         song_id: s.song_id,
@@ -866,7 +993,7 @@ export default function SetlistsPage() {
     const { Document, Packer, Paragraph, TextRun } = await import("docx");
     const { saveAs } = await import("file-saver");
 
-    const paragraphs: any[] = [];
+    const paragraphs: InstanceType<typeof Paragraph>[] = [];
 
     paragraphs.push(
       new Paragraph({
@@ -1051,33 +1178,38 @@ export default function SetlistsPage() {
     saveAs(blob, `${setlist.name || "setlist"}.docx`);
   }
 
-  const filteredSongs = songs.filter((song) =>
-    song.title.toLowerCase().includes(songSearch.toLowerCase())
+  const filteredSongs = useMemo(
+    () =>
+      songs.filter((song) =>
+        song.title.toLowerCase().includes(songSearch.toLowerCase())
+      ),
+    [songs, songSearch]
   );
 
-  const filteredEditSongs = songs.filter((song) =>
-    song.title.toLowerCase().includes(editSongSearch.toLowerCase())
+  const filteredEditSongs = useMemo(
+    () =>
+      songs.filter((song) =>
+        song.title.toLowerCase().includes(editSongSearch.toLowerCase())
+      ),
+    [songs, editSongSearch]
   );
 
-  const filteredSetlists = setlists.filter((sl) => {
+  const filteredSetlists = useMemo(() => {
     const q = setlistSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      (sl.name || "").toLowerCase().includes(q) ||
-      (sl.date || "").toLowerCase().includes(q) ||
-      (sl.song_leader || "").toLowerCase().includes(q) ||
-      (sl.backup_singers || "").toLowerCase().includes(q) ||
-      (sl.drummer || "").toLowerCase().includes(q) ||
-      (sl.guitar || "").toLowerCase().includes(q) ||
-      (sl.piano || "").toLowerCase().includes(q) ||
-      (sl.bass || "").toLowerCase().includes(q)
+    if (!q) return setlists;
+    return setlists.filter(
+      (sl) =>
+        (sl.name || "").toLowerCase().includes(q) ||
+        (sl.date || "").toLowerCase().includes(q) ||
+        (sl.song_leader || "").toLowerCase().includes(q) ||
+        (sl.backup_singers || "").toLowerCase().includes(q) ||
+        (sl.drummer || "").toLowerCase().includes(q) ||
+        (sl.guitar || "").toLowerCase().includes(q) ||
+        (sl.piano || "").toLowerCase().includes(q) ||
+        (sl.bass || "").toLowerCase().includes(q)
     );
-  });
+  }, [setlists, setlistSearch]);
 
-  const stageSongRows = stageSetlist?.setlist_songs || [];
-  const stageSongsList = stageSongRows
-    .map((row) => getSongObj(row))
-    .filter((s): s is SongItem => Boolean(s));
   const currentStageRow = stageSongRows[stageSongIndex] || null;
   const currentStageSong = currentStageRow ? getSongObj(currentStageRow) : null;
   const currentStageCue = currentStageRow?.arrangement_note || "";
@@ -1099,17 +1231,37 @@ export default function SetlistsPage() {
       <NavbarTopRight />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1">
-            <span>🎄</span>
-            <span>Worship Lineup • Christmas Edition</span>
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
-            Setlists &amp; Lineups
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
-            Assign song leaders &amp; musicians, set per-song arrangement cues, copy for GC, and launch Stage Mode.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1">
+              <span>🎄</span>
+              <span>Worship Lineup • Christmas Edition</span>
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
+              Setlists &amp; Lineups
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
+              Assign song leaders &amp; musicians, set per-song arrangement cues, copy for GC, and launch Stage Mode.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-400/25 text-xs sm:text-sm font-medium text-amber-200 transition cursor-pointer disabled:opacity-50"
+            >
+              {loading ? "Syncing..." : "↻ Sync"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((prev) => !prev)}
+              className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-xs sm:text-sm font-semibold text-amber-200 transition cursor-pointer"
+            >
+              {showCreateForm ? "Hide Form" : "+ New Setlist"}
+            </button>
+          </div>
         </div>
 
         {isOfflineMode && (
@@ -1133,202 +1285,217 @@ export default function SetlistsPage() {
 
         {message && (
           <div
-            className={`text-xs sm:text-sm px-4 py-3 rounded-xl border ${
+            role="alert"
+            aria-live="polite"
+            className={`flex items-center justify-between gap-3 text-xs sm:text-sm px-4 py-3 rounded-xl border ${
               message.type === "success"
                 ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/35"
                 : "bg-rose-500/15 text-rose-200 border-rose-400/35"
             }`}
           >
-            {message.text}
+            <span>{message.text}</span>
+            <button
+              type="button"
+              onClick={() => setMessage(null)}
+              aria-label="Dismiss message"
+              className="text-current opacity-70 hover:opacity-100 font-bold cursor-pointer shrink-0"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        {/* Create New Setlist */}
-        <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md">
-          <h2 className="text-base sm:text-lg font-bold text-amber-200 mb-4 flex items-center gap-2">
-            <span>✨</span>
-            <span>Create New Setlist</span>
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <div>
-              <label className="block text-xs font-medium text-amber-200/80 mb-1">Service Date</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-amber-200/80 mb-1">Setlist Title</label>
-              <input
-                type="text"
-                placeholder="e.g. Christmas Sunday Worship"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-          </div>
-
-          <div className="mb-3">
-            <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
-              Vocals Assigned
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                placeholder="Song Leader"
-                value={songLeader}
-                onChange={(e) => setSongLeader(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="text"
-                placeholder="Backup Singers (e.g. Ate Joyce, ...)"
-                value={backupSingers}
-                onChange={(e) => setBackupSingers(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
-              Musicians Assigned
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-              <input
-                type="text"
-                placeholder="Drummer"
-                value={drummer}
-                onChange={(e) => setDrummer(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="text"
-                placeholder="Electric Guitar"
-                value={guitar}
-                onChange={(e) => setGuitar(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="text"
-                placeholder="Acoustic Guitar"
-                value={acoustic}
-                onChange={(e) => setAcoustic(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="text"
-                placeholder="Piano / Keys"
-                value={piano}
-                onChange={(e) => setPiano(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="text"
-                placeholder="Bass"
-                value={bass}
-                onChange={(e) => setBass(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-amber-200/80">
-                Select Songs ({selectedSongs.length} selected)
-              </label>
-              {selectedSongs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedSongs([])}
-                  className="text-xs text-rose-300 hover:underline cursor-pointer"
-                >
-                  Clear selection
-                </button>
-              )}
-            </div>
-
-            <input
-              type="text"
-              placeholder="Search songs by title..."
-              value={songSearch}
-              onChange={(e) => setSongSearch(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 mb-2 focus:outline-none focus:border-amber-400"
-            />
-
-            <div className="max-h-52 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/70 p-2 space-y-1">
-              {filteredSongs.length === 0 ? (
-                <p className="text-xs text-slate-500 py-3 text-center">No matching songs found.</p>
-              ) : (
-                filteredSongs.map((song) => {
-                  const checked = selectedSongs.includes(song.id);
-                  const lastSung = getLastSungBefore(song.id, date || undefined);
-
-                  return (
-                    <label
-                      key={song.id}
-                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
-                        checked
-                          ? "bg-amber-500/20 text-amber-100 border border-amber-400/40"
-                          : "hover:bg-white/5 text-slate-200"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedSongs((prev) =>
-                                prev.includes(song.id) ? prev : [...prev, song.id]
-                              );
-                            } else {
-                              setSelectedSongs((prev) => prev.filter((id) => id !== song.id));
-                            }
-                          }}
-                          className="w-4 h-4 rounded accent-amber-500 shrink-0"
-                        />
-                        <span className="truncate font-medium">{song.title}</span>
-                      </span>
-
-                      <span className="flex items-center gap-1.5 shrink-0">
-                        {lastSung ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
-                            Last: {formatShortDate(lastSung.date)}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-white/10">
-                            New / First time
-                          </span>
-                        )}
-                        {song.original_key && (
-                          <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-400/20">
-                            {song.original_key}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={createSetlist}
-            disabled={savingCreate || isOfflineMode}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-amber-900/30 transition cursor-pointer"
+        {/* Create New Setlist (Collapsible) */}
+        {showCreateForm && (
+          <section
+            ref={createFormRef}
+            className="scroll-mt-4 rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-6 shadow-[0_10px_35px_rgba(0,0,0,0.45)] backdrop-blur-md"
           >
-            {savingCreate ? "Saving Setlist..." : isOfflineMode ? "Offline (Read-Only)" : "Save Setlist"}
-          </button>
-        </section>
+            <h2 className="text-base sm:text-lg font-bold text-amber-200 mb-4 flex items-center gap-2">
+              <span>✨</span>
+              <span>Create New Setlist</span>
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="block text-xs font-medium text-amber-200/80 mb-1">Service Date</label>
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-amber-200/80 mb-1">Setlist Title</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Christmas Sunday Worship"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
+                Vocals Assigned
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Song Leader"
+                  value={songLeader}
+                  onChange={(e) => setSongLeader(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Backup Singers (e.g. Ate Joyce, ...)"
+                  value={backupSingers}
+                  onChange={(e) => setBackupSingers(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-amber-400/20 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-xs font-medium text-amber-200/80 mb-1.5">
+                Musicians Assigned
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Drummer"
+                  value={drummer}
+                  onChange={(e) => setDrummer(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Electric Guitar"
+                  value={guitar}
+                  onChange={(e) => setGuitar(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Acoustic Guitar"
+                  value={acoustic}
+                  onChange={(e) => setAcoustic(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Piano / Keys"
+                  value={piano}
+                  onChange={(e) => setPiano(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Bass"
+                  value={bass}
+                  onChange={(e) => setBass(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-medium text-amber-200/80">
+                  Select Songs ({selectedSongs.length} selected)
+                </label>
+                {selectedSongs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSongs([])}
+                    className="text-xs text-rose-300 hover:underline cursor-pointer"
+                  >
+                    Clear selection
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="text"
+                placeholder="Search songs by title..."
+                value={songSearch}
+                onChange={(e) => setSongSearch(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10 text-sm text-white placeholder:text-slate-500 mb-2 focus:outline-none focus:border-amber-400"
+              />
+
+              <div className="max-h-52 overflow-y-auto rounded-xl border border-amber-400/15 bg-slate-950/70 p-2 space-y-1">
+                {filteredSongs.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-3 text-center">No matching songs found.</p>
+                ) : (
+                  filteredSongs.map((song) => {
+                    const checked = selectedSongs.includes(song.id);
+                    const lastSung = getLastSungBefore(song.id, date || undefined);
+
+                    return (
+                      <label
+                        key={song.id}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
+                          checked
+                            ? "bg-amber-500/20 text-amber-100 border border-amber-400/40"
+                            : "hover:bg-white/5 text-slate-200"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedSongs((prev) =>
+                                  prev.includes(song.id) ? prev : [...prev, song.id]
+                                );
+                              } else {
+                                setSelectedSongs((prev) => prev.filter((id) => id !== song.id));
+                              }
+                            }}
+                            className="w-4 h-4 rounded accent-amber-500 shrink-0"
+                          />
+                          <span className="truncate font-medium">{song.title}</span>
+                        </span>
+
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          {lastSung ? (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
+                              Last: {formatShortDate(lastSung.date)}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-white/10">
+                              New / First time
+                            </span>
+                          )}
+                          {song.original_key && (
+                            <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-400/20">
+                              {song.original_key}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={createSetlist}
+              disabled={savingCreate || isOfflineMode}
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-amber-900/30 transition cursor-pointer"
+            >
+              {savingCreate ? "Saving Setlist..." : isOfflineMode ? "Offline (Read-Only)" : "Save Setlist"}
+            </button>
+          </section>
+        )}
 
         {/* Saved Setlists */}
         <section className="space-y-4">
@@ -1488,9 +1655,9 @@ export default function SetlistsPage() {
                                     </div>
 
                                     {song.lyrics && (
-                                      <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-amber-50/90 bg-slate-950/75 p-3 rounded-lg border border-amber-400/10 leading-relaxed">
-                                        {song.lyrics}
-                                      </pre>
+                                      <div className="whitespace-pre-wrap font-mono text-xs sm:text-sm bg-slate-950/75 p-3 rounded-lg border border-amber-400/10 leading-relaxed">
+                                        {renderColoredStageLyrics(normalizeTabs(song.lyrics))}
+                                      </div>
                                     )}
                                   </div>
 
@@ -1567,6 +1734,14 @@ export default function SetlistsPage() {
                       }`}
                     >
                       {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup for GC"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => reuseSetlistAsTemplate(setlist)}
+                      className="px-3.5 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
+                    >
+                      Reuse
                     </button>
 
                     <button
