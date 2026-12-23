@@ -315,6 +315,11 @@ export default function SetlistsPage() {
   const [editBass, setEditBass] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Delete Protection Modal State
+  const [deleteTarget, setDeleteTarget] = useState<SetlistItem | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   // Expanded setlist
   const [expandedSetlist, setExpandedSetlist] = useState<string | null>(null);
 
@@ -600,7 +605,7 @@ export default function SetlistsPage() {
     setStageTargetKey(null);
   }, []);
 
-  // Keyboard shortcuts for Stage Mode & Edit Modal (never jumps into Key row)
+  // Keyboard shortcuts for Stage Mode, Edit Modal, & Delete Modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -616,6 +621,9 @@ export default function SetlistsPage() {
           closeStageMode();
         } else if (editingSetlist) {
           setEditingSetlist(null);
+        } else if (deleteTarget) {
+          setDeleteTarget(null);
+          setDeleteConfirmText("");
         }
         return;
       }
@@ -640,7 +648,15 @@ export default function SetlistsPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [stageSetlist, stageSongIndex, stageSongsList.length, editingSetlist, closeStageMode, selectStageSong]);
+  }, [
+    stageSetlist,
+    stageSongIndex,
+    stageSongsList.length,
+    editingSetlist,
+    deleteTarget,
+    closeStageMode,
+    selectStageSong,
+  ]);
 
   function openStageMode(setlist: SetlistItem, startIndex = 0) {
     setStageSetlist(setlist);
@@ -779,19 +795,41 @@ export default function SetlistsPage() {
     await loadData();
   }
 
-  async function deleteSetlist(id: string) {
+  function openDeleteModal(setlist: SetlistItem) {
     if (isOfflineMode) {
       setMessage({ type: "error", text: "Cannot delete setlist while offline." });
       return;
     }
-    if (!window.confirm("Are you sure you want to delete this setlist?")) return;
-    const { error } = await supabase.from("setlists").delete().eq("id", id);
+    setDeleteTarget(setlist);
+    setDeleteConfirmText("");
+  }
+
+  async function confirmDeleteSetlist() {
+    if (!deleteTarget) return;
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+
+    setDeletingId(deleteTarget.id);
+    setMessage(null);
+
+    const { error } = await supabase
+      .from("setlists")
+      .delete()
+      .eq("id", deleteTarget.id);
+
     if (error) {
       setMessage({ type: "error", text: "Failed to delete setlist." });
+      setDeletingId(null);
       return;
     }
-    setMessage({ type: "success", text: "Setlist deleted." });
-    if (expandedSetlist === id) setExpandedSetlist(null);
+
+    setMessage({
+      type: "success",
+      text: `"${deleteTarget.name || "Untitled Setlist"}" deleted.`,
+    });
+    if (expandedSetlist === deleteTarget.id) setExpandedSetlist(null);
+    setDeleteTarget(null);
+    setDeleteConfirmText("");
+    setDeletingId(null);
     await loadData();
   }
 
@@ -1769,11 +1807,12 @@ export default function SetlistsPage() {
                     >
                       Edit
                     </button>
+
                     <button
                       type="button"
                       disabled={isOfflineMode}
-                      onClick={() => deleteSetlist(setlist.id)}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 text-rose-300 border border-rose-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
+                      onClick={() => openDeleteModal(setlist)}
+                      className="sm:ml-auto px-3.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 text-rose-300 border border-rose-400/30 text-xs sm:text-sm font-medium transition cursor-pointer"
                     >
                       Delete
                     </button>
@@ -2193,6 +2232,89 @@ export default function SetlistsPage() {
                 className="px-5 py-2 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
               >
                 {savingEdit ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Protection Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 rounded-2xl p-5 sm:p-6 w-full max-w-md shadow-2xl border border-rose-500/40 space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="shrink-0 w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-rose-300 text-lg">
+                ⚠️
+              </span>
+              <div>
+                <h2 className="text-lg font-bold text-rose-200">
+                  Delete Setlist?
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                  This action cannot be undone. This will permanently delete:
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-950/75 border border-white/10 p-3.5 text-xs sm:text-sm space-y-1">
+              <p className="font-bold text-amber-200">
+                {deleteTarget.name || "Untitled Setlist"}
+              </p>
+              <p className="text-slate-400">
+                {formatReadableDate(deleteTarget.date)} •{" "}
+                {deleteTarget.setlist_songs?.length || 0} songs
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="confirm-delete-input"
+                className="block text-xs text-slate-300 mb-1.5"
+              >
+                Type <strong className="text-rose-300 font-bold">DELETE</strong> to confirm:
+              </label>
+              <input
+                id="confirm-delete-input"
+                type="text"
+                autoFocus
+                autoComplete="off"
+                placeholder="DELETE"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    deleteConfirmText.trim().toUpperCase() === "DELETE"
+                  ) {
+                    confirmDeleteSetlist();
+                  }
+                }}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-rose-400/30 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-500/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteConfirmText("");
+                }}
+                disabled={deletingId === deleteTarget.id}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteSetlist}
+                disabled={
+                  deleteConfirmText.trim().toUpperCase() !== "DELETE" ||
+                  deletingId === deleteTarget.id
+                }
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition cursor-pointer"
+              >
+                {deletingId === deleteTarget.id ? "Deleting..." : "Permanently Delete"}
               </button>
             </div>
           </div>
