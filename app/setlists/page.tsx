@@ -1588,6 +1588,7 @@ export default function SetlistsPage() {
                   key={setlist.id}
                   className="rounded-2xl bg-slate-900/85 border border-amber-400/20 hover:border-amber-400/40 p-4 sm:p-6 shadow-lg backdrop-blur-md transition"
                 >
+                  {/* Setlist Header with Direct Stage Mode Button */}
                   <div
                     onClick={() => setExpandedSetlist(isExpanded ? null : setlist.id)}
                     className="flex items-start justify-between gap-3 cursor-pointer select-none"
@@ -1611,13 +1612,28 @@ export default function SetlistsPage() {
                       </div>
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-amber-400/20 text-xs text-amber-200 shrink-0">
-                      {isExpanded ? "Hide ▲" : "View ▼"}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {songCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openStageMode(setlist, 0);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 text-white text-xs font-bold shadow-md shadow-amber-950/40 transition cursor-pointer whitespace-nowrap"
+                        >
+                          🎄 Stage Mode
+                        </button>
+                      )}
+                      <span className="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-amber-400/20 text-xs text-amber-200 shrink-0">
+                        {isExpanded ? "Hide ▲" : "View ▼"}
+                      </span>
+                    </div>
                   </div>
 
                   {isExpanded && (
                     <div className="mt-4 pt-4 border-t border-amber-400/15 space-y-4">
+                      {/* Lineup Badges */}
                       <div className="flex flex-wrap gap-2 text-xs">
                         {[
                           { label: "🎤 Song Leader", val: setlist.song_leader, highlight: true },
@@ -1640,6 +1656,38 @@ export default function SetlistsPage() {
                             <span className="font-semibold">{m.val || "—"}</span>
                           </span>
                         ))}
+                      </div>
+
+                      {/* Quick Actions at TOP of Song List (no scrolling needed) */}
+                      <div className="flex flex-wrap gap-2.5 pb-1">
+                        {songCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openStageMode(setlist, 0)}
+                            className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 text-white text-xs sm:text-sm font-semibold shadow-md shadow-amber-950/40 transition cursor-pointer"
+                          >
+                            🎄 Tablet / Stage Mode
+                          </button>
+                        )}
+
+                        {hasReorder && !isOfflineMode && (
+                          <button
+                            type="button"
+                            onClick={() => saveSongOrder(setlist)}
+                            disabled={savingOrderId === setlist.id}
+                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-bold transition cursor-pointer"
+                          >
+                            {savingOrderId === setlist.id ? "Saving Order..." : "Save Song Order"}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => exportSetlistToWord(setlist)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+                        >
+                          Export Word (.docx)
+                        </button>
                       </div>
 
                       {setlist.setlist_songs && setlist.setlist_songs.length > 0 ? (
@@ -1683,6 +1731,13 @@ export default function SetlistsPage() {
                                           ✨ First time in setlists
                                         </span>
                                       )}
+                                      <button
+                                        type="button"
+                                        onClick={() => openStageMode(setlist, idx)}
+                                        className="ml-auto sm:ml-0 text-[11px] px-2.5 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 font-semibold transition cursor-pointer"
+                                      >
+                                        ▶ Stage
+                                      </button>
                                     </div>
 
                                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -1745,6 +1800,7 @@ export default function SetlistsPage() {
                         <p className="text-xs text-slate-400">No songs attached to this setlist.</p>
                       )}
 
+                      {/* Bottom action bar (kept for convenience after scrolling) */}
                       <div className="flex flex-wrap gap-2.5 pt-1">
                         {songCount > 0 && (
                           <button
@@ -1788,7 +1844,7 @@ export default function SetlistsPage() {
                           : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border-sky-400/35"
                       }`}
                     >
-                      {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup for GC"}
+                      {isCopied ? "✓ Copied for GC!" : "📋 Copy Lineup"}
                     </button>
 
                     <button
