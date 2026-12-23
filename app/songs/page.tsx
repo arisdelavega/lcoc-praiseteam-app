@@ -11,6 +11,7 @@ type Song = {
   lyrics: string;
   artist?: string | null;
   category?: string | null;
+  youtube_url?: string | null;
 };
 
 type SongRequest = {
@@ -35,7 +36,10 @@ type SongUsageMap = Record<string, SungOccurrence[]>;
 
 type SetlistHistoryRow = {
   song_id: string | null;
-  setlists: { date: string | null; name: string | null } | { date: string | null; name: string | null }[] | null;
+  setlists:
+    | { date: string | null; name: string | null }
+    | { date: string | null; name: string | null }[]
+    | null;
 };
 
 type SongSortMode = "title" | "least_recent" | "most_used";
@@ -66,13 +70,65 @@ function formatReadableDate(dateStr: string) {
   });
 }
 
-function isSafeHttpUrl(raw: string | null): boolean {
+function getDaysAgoLabel(dateStr: string): string {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(y, m - 1, d);
+  const diffDays = Math.round(
+    (today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24)
+  );
+  if (diffDays < 0) return "Upcoming";
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "1 day ago";
+  if (diffDays < 30) return `${diffDays} days ago`;
+  const months = Math.floor(diffDays / 30);
+  if (months === 1) return "1 month ago";
+  return `${months} months ago`;
+}
+
+function isSafeHttpUrl(raw: string | null | undefined): boolean {
   if (!raw) return false;
   try {
     const parsed = new URL(raw.trim());
     return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch {
     return false;
+  }
+}
+
+function getYouTubeEmbedUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+
+    let videoId: string | null = null;
+    if (host === "youtu.be") {
+      videoId = parsed.pathname.slice(1).split("/")[0] || null;
+    } else if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com"
+    ) {
+      if (parsed.pathname === "/watch") {
+        videoId = parsed.searchParams.get("v");
+      } else if (parsed.pathname.startsWith("/embed/")) {
+        videoId = parsed.pathname.split("/embed/")[1]?.split("/")[0] || null;
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        videoId = parsed.pathname.split("/shorts/")[1]?.split("/")[0] || null;
+      }
+    }
+
+    if (!videoId || !/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return null;
+    return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+  } catch {
+    return null;
   }
 }
 
@@ -238,7 +294,7 @@ function getTransposeSteps(original: string, target: string): number {
 }
 
 export default function SongsPage() {
-  const [activeTab, setActiveTab] = useState<"bank" | "requests">("bank");
+  const [activeTab, setActiveTab] = useState<"bank" | "stats" | "requests">("bank");
 
   // User info
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -256,6 +312,15 @@ export default function SongsPage() {
   const [sortMode, setSortMode] = useState<SongSortMode>("title");
   const [lyricFontSize, setLyricFontSize] = useState<number>(14);
   const [copiedSongId, setCopiedSongId] = useState<string | null>(null);
+
+  // Per-song YouTube / Reference URL editing state
+  const [videoUrlDrafts, setVideoUrlDrafts] = useState<Record<string, string>>({});
+  const [savingVideoSongId, setSavingVideoSongId] = useState<string | null>(null);
+  const [videoFeedback, setVideoFeedback] = useState<{
+    songId: string;
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Song Requests / Suggestion Box state
   const [requests, setRequests] = useState<SongRequest[]>([]);
@@ -290,7 +355,14 @@ export default function SongsPage() {
       return;
     }
 
-    setSongs((songData as Song[]) || []);
+    const loadedSongs = (songData as Song[]) || [];
+    setSongs(loadedSongs);
+
+    const initialDrafts: Record<string, string> = {};
+    for (const s of loadedSongs) {
+      initialDrafts[s.id] = s.youtube_url || "";
+    }
+    setVideoUrlDrafts(initialDrafts);
 
     if (!historyError && Array.isArray(setlistSongsData)) {
       const map: SongUsageMap = {};
@@ -356,6 +428,48 @@ export default function SongsPage() {
     }
     init();
   }, [loadSongsAndHistory, loadRequests]);
+
+  async function handleSaveVideoUrl(songId: string) {
+    const raw = (videoUrlDrafts[songId] ?? "").trim();
+    if (raw && !isSafeHttpUrl(raw)) {
+      setVideoFeedback({
+        songId,
+        type: "error",
+        text: "Please enter a valid URL starting with https:// or http://.",
+      });
+      return;
+    }
+
+    setSavingVideoSongId(songId);
+    setVideoFeedback(null);
+
+    const { error } = await supabase
+      .from("songs")
+      .update({ youtube_url: raw || null })
+      .eq("id", songId);
+
+    if (error) {
+      setVideoFeedback({
+        songId,
+        type: "error",
+        text: "Failed to save reference link. Make sure the youtube_url column exists in Supabase.",
+      });
+    } else {
+      setSongs((prev) =>
+        prev.map((s) => (s.id === songId ? { ...s, youtube_url: raw || null } : s))
+      );
+      setVideoFeedback({
+        songId,
+        type: "success",
+        text: raw ? "Reference link saved!" : "Reference link removed.",
+      });
+      window.setTimeout(() => {
+        setVideoFeedback((curr) => (curr?.songId === songId ? null : curr));
+      }, 2500);
+    }
+
+    setSavingVideoSongId(null);
+  }
 
   async function handleAddRequest() {
     if (!reqTitle.trim()) {
@@ -506,12 +620,77 @@ export default function SongsPage() {
       });
   }, [songs, searchTerm, selectedCategory, sortMode, songUsageMap]);
 
+  // Song Rotation Stats
+  const rotationStats = useMemo(() => {
+    const totalSongs = songs.length;
+    let totalPlays = 0;
+    let sungSongsCount = 0;
+
+    const enriched = songs.map((song) => {
+      const history = songUsageMap[song.id] || [];
+      const count = history.length;
+      const lastDate = history[0]?.date || null;
+      totalPlays += count;
+      if (count > 0) sungSongsCount += 1;
+      return { song, count, lastDate };
+    });
+
+    const neverSungCount = Math.max(0, totalSongs - sungSongsCount);
+
+    const mostSung = [...enriched]
+      .filter((item) => item.count > 0)
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return (b.lastDate || "").localeCompare(a.lastDate || "");
+      })
+      .slice(0, 10);
+
+    const maxPlayCount = mostSung[0]?.count || 1;
+
+    const leastSung = [...enriched]
+      .sort((a, b) => {
+        // Never sung songs first
+        if (!a.lastDate && b.lastDate) return -1;
+        if (a.lastDate && !b.lastDate) return 1;
+        // Then oldest sung date first
+        if (a.lastDate && b.lastDate && a.lastDate !== b.lastDate) {
+          return a.lastDate.localeCompare(b.lastDate);
+        }
+        if (a.count !== b.count) return a.count - b.count;
+        return (a.song.title || "").localeCompare(b.song.title || "");
+      })
+      .slice(0, 10);
+
+    return {
+      totalSongs,
+      totalPlays,
+      sungSongsCount,
+      neverSungCount,
+      mostSung,
+      maxPlayCount,
+      leastSung,
+      withVideoCount: songs.filter((s) => Boolean(s.youtube_url?.trim())).length,
+    };
+  }, [songs, songUsageMap]);
+
   function handleToggleSong(songId: string) {
     setOpenSongId((prev) => {
       const next = prev === songId ? null : songId;
       if (next !== prev) setTargetKey(null);
       return next;
     });
+  }
+
+  function jumpToSongInBank(songId: string) {
+    setActiveTab("bank");
+    setSearchTerm("");
+    setSelectedCategory("ALL");
+    setOpenSongId(songId);
+    setTargetKey(null);
+    window.setTimeout(() => {
+      const el = document.getElementById(`song-card-${songId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
   }
 
   return (
@@ -527,32 +706,49 @@ export default function SongsPage() {
               <span>Worship Repertoire • Christmas Edition</span>
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent">
-              {activeTab === "bank" ? "Song Bank" : "Song Suggestion Box"}
+              {activeTab === "bank"
+                ? "Song Bank"
+                : activeTab === "stats"
+                ? "Song Rotation Stats"
+                : "Song Suggestion Box"}
             </h1>
             <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
               {activeTab === "bank"
-                ? "Check last-sung dates, view lyrics & chords, and transpose to your key."
+                ? "Check last-sung dates, play reference links, view lyrics & chords, and transpose to your key."
+                : activeTab === "stats"
+                ? "See which songs are most sung and which ones haven't been sung in a while."
                 : "Suggest new worship songs for the team to learn and upvote your favorites."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <div className="inline-flex p-1 rounded-2xl bg-slate-900/90 border border-amber-400/25">
+            <div className="inline-flex flex-wrap p-1 rounded-2xl bg-slate-900/90 border border-amber-400/25 gap-0.5">
               <button
                 type="button"
                 onClick={() => setActiveTab("bank")}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
                   activeTab === "bank"
                     ? "bg-amber-500 text-slate-950 shadow-sm"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
-                🎸 Song Bank ({songs.length})
+                🎸 Songs ({songs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("stats")}
+                className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  activeTab === "stats"
+                    ? "bg-emerald-500 text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                📊 Stats
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("requests")}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "requests"
                     ? "bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 text-white shadow-sm"
                     : "text-slate-300 hover:text-white"
@@ -675,10 +871,20 @@ export default function SongsPage() {
                     ? transposeLyrics(song.lyrics || "No lyrics available.", steps)
                     : "";
 
+                  const safeRefUrl = isSafeHttpUrl(song.youtube_url)
+                    ? song.youtube_url!.trim()
+                    : null;
+                  const embedUrl = isOpen ? getYouTubeEmbedUrl(safeRefUrl) : null;
+                  const draftUrl = videoUrlDrafts[song.id] ?? "";
+                  const isSavingThisVideo = savingVideoSongId === song.id;
+                  const thisVideoFeedback =
+                    videoFeedback?.songId === song.id ? videoFeedback : null;
+
                   return (
                     <article
+                      id={`song-card-${song.id}`}
                       key={song.id}
-                      className="rounded-2xl bg-slate-900/85 border border-amber-400/20 hover:border-amber-400/40 shadow-lg backdrop-blur-md overflow-hidden transition"
+                      className="rounded-2xl bg-slate-900/85 border border-amber-400/20 hover:border-amber-400/40 shadow-lg backdrop-blur-md overflow-hidden transition scroll-mt-6"
                     >
                       <button
                         type="button"
@@ -694,6 +900,14 @@ export default function SongsPage() {
                             {song.original_key && (
                               <span className="text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-amber-400/25 shrink-0">
                                 Key: {song.original_key}
+                              </span>
+                            )}
+                            {safeRefUrl && (
+                              <span
+                                title="Has YouTube / reference audio"
+                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-500/20 text-red-200 border border-red-400/35 shrink-0"
+                              >
+                                ▶ Video
                               </span>
                             )}
                           </div>
@@ -782,6 +996,72 @@ export default function SongsPage() {
                             </div>
                           </div>
 
+                          {/* YouTube / Reference Audio Section */}
+                          <div className="rounded-xl bg-slate-900/80 border border-red-400/20 p-3.5 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-red-300">
+                                ▶ Reference Video / Practice Audio
+                              </span>
+                              {safeRefUrl && (
+                                <a
+                                  href={safeRefUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-semibold text-amber-300 hover:underline"
+                                >
+                                  Open link ↗
+                                </a>
+                              )}
+                            </div>
+
+                            {embedUrl && (
+                              <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-red-400/25 bg-black">
+                                <iframe
+                                  src={embedUrl}
+                                  title={`${song.title} reference video`}
+                                  className="w-full h-full"
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              </div>
+                            )}
+
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="url"
+                                placeholder="Paste YouTube or audio reference URL (https://...)"
+                                value={draftUrl}
+                                onChange={(e) =>
+                                  setVideoUrlDrafts((prev) => ({
+                                    ...prev,
+                                    [song.id]: e.target.value,
+                                  }))
+                                }
+                                className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-white/10 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSavingThisVideo}
+                                onClick={() => handleSaveVideoUrl(song.id)}
+                                className="px-3.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/35 disabled:opacity-45 text-red-200 border border-red-400/35 text-xs font-semibold transition cursor-pointer shrink-0"
+                              >
+                                {isSavingThisVideo ? "Saving..." : "Save Link"}
+                              </button>
+                            </div>
+
+                            {thisVideoFeedback && (
+                              <p
+                                className={`text-[11px] font-medium ${
+                                  thisVideoFeedback.type === "success"
+                                    ? "text-emerald-300"
+                                    : "text-rose-300"
+                                }`}
+                              >
+                                {thisVideoFeedback.text}
+                              </p>
+                            )}
+                          </div>
+
                           {/* Recent Sung History List */}
                           {usageList.length > 0 && (
                             <div className="rounded-xl bg-slate-900/80 border border-emerald-400/20 px-3.5 py-2.5">
@@ -865,7 +1145,188 @@ export default function SongsPage() {
         )}
 
         {/* ========================================================= */}
-        {/* TAB 2: SONG REQUEST / SUGGESTION BOX                      */}
+        {/* TAB 2: MOST SUNG / LEAST SUNG STATS DASHBOARD             */}
+        {/* ========================================================= */}
+        {activeTab === "stats" && (
+          <div className="space-y-6">
+            {loading ? (
+              <div className="rounded-2xl bg-slate-900/75 border border-amber-400/20 p-8 text-center text-sm text-amber-200/80 animate-pulse">
+                ✨ Calculating song stats...
+              </div>
+            ) : (
+              <>
+                {/* Summary KPI Cards */}
+                <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Total Songs
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-amber-300 mt-1">
+                      {rotationStats.totalSongs}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-900/85 border border-emerald-400/25 p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Total Plays
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-emerald-300 mt-1">
+                      {rotationStats.totalPlays}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-900/85 border border-red-400/25 p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      With Video Link
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-red-300 mt-1">
+                      {rotationStats.withVideoCount}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-900/85 border border-sky-400/25 p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Never Sung Yet
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-sky-300 mt-1">
+                      {rotationStats.neverSungCount}
+                    </p>
+                  </div>
+                </section>
+
+                {/* Two-column Leaderboard */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Most Sung */}
+                  <section className="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-4 sm:p-5 shadow-lg space-y-3">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+                        <span>🔥</span>
+                        <span>Most Sung Songs</span>
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        Top songs appearing most often in your setlists.
+                      </p>
+                    </div>
+
+                    {rotationStats.mostSung.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-4 text-center">
+                        No setlist play history yet.
+                      </p>
+                    ) : (
+                      <ol className="space-y-2.5">
+                        {rotationStats.mostSung.map((item, idx) => {
+                          const pct = Math.max(
+                            8,
+                            Math.round((item.count / rotationStats.maxPlayCount) * 100)
+                          );
+                          return (
+                            <li key={item.song.id}>
+                              <button
+                                type="button"
+                                onClick={() => jumpToSongInBank(item.song.id)}
+                                className="w-full text-left rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-white/10 hover:border-amber-400/35 p-3 transition cursor-pointer space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35 shrink-0">
+                                      #{idx + 1}
+                                    </span>
+                                    <span className="font-semibold text-sm text-white truncate">
+                                      {item.song.title}
+                                    </span>
+                                  </span>
+                                  <span className="text-xs font-extrabold text-amber-300 shrink-0">
+                                    {item.count}x
+                                  </span>
+                                </div>
+
+                                <div className="w-full h-1.5 rounded-full bg-slate-950 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-400"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+
+                                {item.lastDate && (
+                                  <p className="text-[11px] text-slate-400">
+                                    Last sung: {formatReadableDate(item.lastDate)} (
+                                    {getDaysAgoLabel(item.lastDate)})
+                                  </p>
+                                )}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    )}
+                  </section>
+
+                  {/* Least Recently Sung / Rotation Picks */}
+                  <section className="rounded-2xl bg-slate-900/85 border border-emerald-400/25 p-4 sm:p-5 shadow-lg space-y-3">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-emerald-200 flex items-center gap-2">
+                        <span>🌱</span>
+                        <span>Least Recently Sung</span>
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        Songs due for rotation or never added to a setlist yet.
+                      </p>
+                    </div>
+
+                    {rotationStats.leastSung.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-4 text-center">
+                        No songs found in library.
+                      </p>
+                    ) : (
+                      <ol className="space-y-2.5">
+                        {rotationStats.leastSung.map((item, idx) => (
+                          <li key={item.song.id}>
+                            <button
+                              type="button"
+                              onClick={() => jumpToSongInBank(item.song.id)}
+                              className="w-full text-left rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-white/10 hover:border-emerald-400/35 p-3 transition cursor-pointer flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 shrink-0">
+                                    #{idx + 1}
+                                  </span>
+                                  <span className="font-semibold text-sm text-white truncate">
+                                    {item.song.title}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-400 pl-9">
+                                  {item.lastDate
+                                    ? `Last sung: ${formatReadableDate(item.lastDate)} (${getDaysAgoLabel(
+                                        item.lastDate
+                                      )})`
+                                    : "Never sung in setlist history"}
+                                </p>
+                              </div>
+
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                                  item.count === 0
+                                    ? "bg-sky-500/15 text-sky-200 border-sky-400/30"
+                                    : "bg-slate-900 text-emerald-300 border-emerald-400/25"
+                                }`}
+                              >
+                                {item.count === 0 ? "New" : `${item.count}x`}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 3: SONG REQUEST / SUGGESTION BOX                      */}
         {/* ========================================================= */}
         {activeTab === "requests" && (
           <div className="space-y-6">
@@ -1031,7 +1492,8 @@ export default function SongsPage() {
 
                         <p className="text-xs text-slate-400">
                           {req.artist ? `${req.artist} • ` : ""}
-                          Suggested by <span className="text-amber-200 font-medium">{req.requested_by}</span>
+                          Suggested by{" "}
+                          <span className="text-amber-200 font-medium">{req.requested_by}</span>
                         </p>
 
                         {req.notes && (

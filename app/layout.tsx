@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -12,6 +12,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  themeColor: "#090d16",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://lcoc-praiseteam-app.vercel.app"),
   title: {
@@ -20,6 +24,11 @@ export const metadata: Metadata = {
   },
   description:
     "Access worship setlists, chords, and team schedules for Church of Christ • Lambac.",
+  appleWebApp: {
+    capable: true,
+    title: "LCOC Praise",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     title: "LCOC Praise Team",
     description:

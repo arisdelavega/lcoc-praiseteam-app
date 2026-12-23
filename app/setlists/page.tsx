@@ -9,6 +9,7 @@ type SongItem = {
   title: string;
   lyrics?: string | null;
   original_key?: string | null;
+  youtube_url?: string | null;
 };
 
 type SetlistSongRow = {
@@ -62,6 +63,39 @@ const ENHARMONIC_EQUIV: Record<string, string> = {
   Bb: "A#",
   "B#": "C",
 };
+
+function getYouTubeEmbedUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+
+    let videoId: string | null = null;
+    if (host === "youtu.be") {
+      videoId = parsed.pathname.slice(1).split("/")[0] || null;
+    } else if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com"
+    ) {
+      if (parsed.pathname === "/watch") {
+        videoId = parsed.searchParams.get("v");
+      } else if (parsed.pathname.startsWith("/embed/")) {
+        videoId = parsed.pathname.split("/embed/")[1]?.split("/")[0] || null;
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        videoId = parsed.pathname.split("/shorts/")[1]?.split("/")[0] || null;
+      }
+    }
+
+    if (!videoId || !/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return null;
+    return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeTabs(text: string, tabSize = 4) {
   return text.replace(/\t/g, " ".repeat(tabSize));
@@ -286,6 +320,9 @@ export default function SetlistsPage() {
   const [cueDrafts, setCueDrafts] = useState<Record<string, string>>({});
   const [savingCueKey, setSavingCueKey] = useState<string | null>(null);
 
+  // Active inline YouTube preview (only 1 iframe loaded at a time)
+  const [openVideoKey, setOpenVideoKey] = useState<string | null>(null);
+
   // Offline / Cache State
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -410,12 +447,12 @@ export default function SetlistsPage() {
         await Promise.all([
           supabase
             .from("songs")
-            .select("id, title, lyrics, original_key")
+            .select("id, title, lyrics, original_key, youtube_url")
             .order("title", { ascending: true }),
           supabase
             .from("setlists")
             .select(
-              "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, arrangement_note, songs(id, title, lyrics, original_key))"
+              "id, date, name, song_leader, backup_singers, drummer, guitar, acoustic, piano, bass, setlist_songs(id, song_id, position, arrangement_note, songs(id, title, lyrics, original_key, youtube_url))"
             )
             .order("date", { ascending: false }),
         ]);
@@ -659,6 +696,7 @@ export default function SetlistsPage() {
   ]);
 
   function openStageMode(setlist: SetlistItem, startIndex = 0) {
+    setOpenVideoKey(null);
     setStageSetlist(setlist);
     setStageSongIndex(startIndex);
     setStageTargetKey(null);
@@ -1296,7 +1334,7 @@ export default function SetlistsPage() {
               Setlists &amp; Lineups
             </h1>
             <p className="text-xs sm:text-sm text-slate-300/85 mt-1">
-              Assign song leaders &amp; musicians, set per-song arrangement cues, copy for GC, and launch Stage Mode.
+              Assign song leaders &amp; musicians, set per-song arrangement cues, practice with reference links, and launch Stage Mode.
             </p>
           </div>
 
@@ -1519,6 +1557,14 @@ export default function SetlistsPage() {
                         </span>
 
                         <span className="flex items-center gap-1.5 shrink-0">
+                          {song.youtube_url && (
+                            <span
+                              title="Has reference link"
+                              className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-200 border border-red-400/30"
+                            >
+                              ▶
+                            </span>
+                          )}
                           {lastSung ? (
                             <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
                               Last: {formatShortDate(lastSung.date)}
@@ -1658,7 +1704,7 @@ export default function SetlistsPage() {
                         ))}
                       </div>
 
-                      {/* Quick Actions at TOP of Song List (no scrolling needed) */}
+                      {/* Quick Actions at TOP of Song List */}
                       <div className="flex flex-wrap gap-2.5 pb-1">
                         {songCount > 0 && (
                           <button
@@ -1703,6 +1749,10 @@ export default function SetlistsPage() {
                             const currentDraft = cueDrafts[draftKey] ?? s.arrangement_note ?? "";
                             const isSavingThisCue = savingCueKey === draftKey;
 
+                            const videoKey = `${setlist.id}-${song.id}-${idx}`;
+                            const embedUrl = getYouTubeEmbedUrl(song.youtube_url);
+                            const isVideoOpen = openVideoKey === videoKey;
+
                             return (
                               <li
                                 key={`${s.song_id}-${idx}`}
@@ -1731,14 +1781,67 @@ export default function SetlistsPage() {
                                           ✨ First time in setlists
                                         </span>
                                       )}
-                                      <button
-                                        type="button"
-                                        onClick={() => openStageMode(setlist, idx)}
-                                        className="ml-auto sm:ml-0 text-[11px] px-2.5 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 font-semibold transition cursor-pointer"
-                                      >
-                                        ▶ Stage
-                                      </button>
+
+                                      <div className="flex items-center gap-1.5 ml-auto sm:ml-0">
+                                        {embedUrl ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setOpenVideoKey(isVideoOpen ? null : videoKey)
+                                            }
+                                            className={`text-[11px] px-2.5 py-0.5 rounded-md border font-semibold transition cursor-pointer ${
+                                              isVideoOpen
+                                                ? "bg-red-600 text-white border-red-400"
+                                                : "bg-red-500/15 hover:bg-red-500/30 text-red-200 border-red-400/35"
+                                            }`}
+                                          >
+                                            {isVideoOpen ? "Hide Video ▲" : "▶ Watch"}
+                                          </button>
+                                        ) : song.youtube_url ? (
+                                          <a
+                                            href={song.youtube_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-[11px] px-2.5 py-0.5 rounded-md bg-red-500/15 hover:bg-red-500/30 text-red-200 border border-red-400/35 font-semibold transition"
+                                          >
+                                            ↗ Reference
+                                          </a>
+                                        ) : null}
+
+                                        <button
+                                          type="button"
+                                          onClick={() => openStageMode(setlist, idx)}
+                                          className="text-[11px] px-2.5 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 font-semibold transition cursor-pointer"
+                                        >
+                                          ▶ Stage
+                                        </button>
+                                      </div>
                                     </div>
+
+                                    {/* Inline YouTube Player (Lazy-loaded) */}
+                                    {isVideoOpen && embedUrl && (
+                                      <div className="space-y-1.5">
+                                        <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-red-400/30 bg-black">
+                                          <iframe
+                                            src={embedUrl}
+                                            title={`${song.title} reference video`}
+                                            className="w-full h-full"
+                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                            allowFullScreen
+                                          />
+                                        </div>
+                                        {song.youtube_url && (
+                                          <a
+                                            href={song.youtube_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-block text-[11px] text-amber-300 hover:underline"
+                                          >
+                                            Open directly on YouTube ↗
+                                          </a>
+                                        )}
+                                      </div>
+                                    )}
 
                                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                                       <input
@@ -1800,7 +1903,7 @@ export default function SetlistsPage() {
                         <p className="text-xs text-slate-400">No songs attached to this setlist.</p>
                       )}
 
-                      {/* Bottom action bar (kept for convenience after scrolling) */}
+                      {/* Bottom action bar */}
                       <div className="flex flex-wrap gap-2.5 pt-1">
                         {songCount > 0 && (
                           <button
