@@ -327,6 +327,8 @@ export default function SetlistsPage() {
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(1);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const stagePillStripRef = useRef<HTMLDivElement | null>(null);
+  const stagePillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const createFormRef = useRef<HTMLElement | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
@@ -561,14 +563,29 @@ export default function SetlistsPage() {
     return () => window.clearInterval(timer);
   }, [stageSetlist, autoScroll, scrollSpeed]);
 
-  const stageSongRows = stageSetlist?.setlist_songs || [];
-  const stageSongsList = useMemo(
-    () =>
-      stageSongRows
-        .map((row) => getSongObj(row))
-        .filter((s): s is SongItem => Boolean(s)),
-    [stageSongRows]
+  // Filter valid songs strictly so index never desyncs if a song row is missing/null
+  const validStageRows = useMemo(
+    () => (stageSetlist?.setlist_songs || []).filter((row) => Boolean(getSongObj(row))),
+    [stageSetlist]
   );
+
+  const stageSongsList = useMemo(
+    () => validStageRows.map((row) => getSongObj(row) as SongItem),
+    [validStageRows]
+  );
+
+  // Auto-scroll active song pill into view whenever song changes
+  useEffect(() => {
+    if (!stageSetlist) return;
+    const activeBtn = stagePillRefs.current[stageSongIndex];
+    if (activeBtn) {
+      activeBtn.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  }, [stageSetlist, stageSongIndex]);
 
   const selectStageSong = useCallback((index: number) => {
     setAutoScroll(false);
@@ -583,7 +600,7 @@ export default function SetlistsPage() {
     setStageTargetKey(null);
   }, []);
 
-  // Keyboard shortcuts for Stage Mode & Edit Modal
+  // Keyboard shortcuts for Stage Mode & Edit Modal (never jumps into Key row)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1210,7 +1227,7 @@ export default function SetlistsPage() {
     );
   }, [setlists, setlistSearch]);
 
-  const currentStageRow = stageSongRows[stageSongIndex] || null;
+  const currentStageRow = validStageRows[stageSongIndex] || null;
   const currentStageSong = currentStageRow ? getSongObj(currentStageRow) : null;
   const currentStageCue = currentStageRow?.arrangement_note || "";
 
@@ -1798,7 +1815,11 @@ export default function SetlistsPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setStageWrapLines((prev) => !prev)}
+                tabIndex={-1}
+                onClick={(e) => {
+                  setStageWrapLines((prev) => !prev);
+                  e.currentTarget.blur();
+                }}
                 className={`px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer ${
                   stageWrapLines
                     ? "bg-amber-500/25 text-amber-200 border-amber-400/45"
@@ -1809,20 +1830,29 @@ export default function SetlistsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setStageFontSize((s) => Math.max(14, s - 2))}
+                tabIndex={-1}
+                onClick={(e) => {
+                  setStageFontSize((s) => Math.max(14, s - 2));
+                  e.currentTarget.blur();
+                }}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
               >
                 A-
               </button>
               <button
                 type="button"
-                onClick={() => setStageFontSize((s) => Math.min(34, s + 2))}
+                tabIndex={-1}
+                onClick={(e) => {
+                  setStageFontSize((s) => Math.min(34, s + 2));
+                  e.currentTarget.blur();
+                }}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs sm:text-sm font-bold cursor-pointer"
               >
                 A+
               </button>
               <button
                 type="button"
+                tabIndex={-1}
                 onClick={closeStageMode}
                 className="px-3.5 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
@@ -1832,24 +1862,61 @@ export default function SetlistsPage() {
           </header>
 
           <div className="border-b border-amber-400/15 bg-slate-900/75 px-3 sm:px-6 py-2.5 space-y-2.5 shrink-0">
-            <div className="flex items-center gap-1.5 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {stageSongsList.map((s, idx) => {
-                const active = idx === stageSongIndex;
-                return (
-                  <button
-                    key={`${s.id}-${idx}`}
-                    type="button"
-                    onClick={() => selectStageSong(idx)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition cursor-pointer ${
-                      active
-                        ? "bg-amber-500 text-slate-950 border-amber-300"
-                        : "bg-slate-800/90 text-slate-300 border-white/10 hover:bg-slate-700"
-                    }`}
-                  >
-                    #{idx + 1} {s.title}
-                  </button>
-                );
-              })}
+            {/* Scrollable Song Pill Bar with Left/Right Scroll Buttons + Auto-scroll */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() =>
+                  stagePillStripRef.current?.scrollBy({ left: -240, behavior: "smooth" })
+                }
+                aria-label="Scroll songs left"
+                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-amber-200 text-xs font-bold shrink-0 cursor-pointer"
+              >
+                ‹
+              </button>
+
+              <div
+                ref={stagePillStripRef}
+                className="flex-1 flex items-center gap-1.5 overflow-x-auto scroll-smooth pb-1"
+              >
+                {stageSongsList.map((s, idx) => {
+                  const active = idx === stageSongIndex;
+                  return (
+                    <button
+                      key={`${s.id}-${idx}`}
+                      ref={(el) => {
+                        stagePillRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        selectStageSong(idx);
+                        e.currentTarget.blur();
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition cursor-pointer shrink-0 ${
+                        active
+                          ? "bg-amber-500 text-slate-950 border-amber-300"
+                          : "bg-slate-800/90 text-slate-300 border-white/10 hover:bg-slate-700"
+                      }`}
+                    >
+                      #{idx + 1} {s.title}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() =>
+                  stagePillStripRef.current?.scrollBy({ left: 240, behavior: "smooth" })
+                }
+                aria-label="Scroll songs right"
+                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-amber-200 text-xs font-bold shrink-0 cursor-pointer"
+              >
+                ›
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1861,9 +1928,11 @@ export default function SetlistsPage() {
                     <button
                       key={key}
                       type="button"
-                      onClick={() =>
-                        setStageTargetKey(key === currentStageSong.original_key ? null : key)
-                      }
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        setStageTargetKey(key === currentStageSong.original_key ? null : key);
+                        e.currentTarget.blur();
+                      }}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer shrink-0 ${
                         isSelected
                           ? "bg-amber-500 text-slate-950 border-amber-300"
@@ -1877,7 +1946,11 @@ export default function SetlistsPage() {
                 {stageTargetKey && stageTargetKey !== currentStageSong.original_key && (
                   <button
                     type="button"
-                    onClick={() => setStageTargetKey(null)}
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      setStageTargetKey(null);
+                      e.currentTarget.blur();
+                    }}
                     className="ml-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30 cursor-pointer shrink-0"
                   >
                     Reset
@@ -1888,7 +1961,11 @@ export default function SetlistsPage() {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setAutoScroll((prev) => !prev)}
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    setAutoScroll((prev) => !prev);
+                    e.currentTarget.blur();
+                  }}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                     autoScroll
                       ? "bg-emerald-600 text-white border-emerald-400"
@@ -1941,7 +2018,10 @@ export default function SetlistsPage() {
             <button
               type="button"
               disabled={stageSongIndex === 0}
-              onClick={() => selectStageSong(Math.max(0, stageSongIndex - 1))}
+              onClick={(e) => {
+                selectStageSong(Math.max(0, stageSongIndex - 1));
+                e.currentTarget.blur();
+              }}
               className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-white/10 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
               ← Prev
@@ -1954,9 +2034,10 @@ export default function SetlistsPage() {
             <button
               type="button"
               disabled={stageSongIndex >= stageSongsList.length - 1}
-              onClick={() =>
-                selectStageSong(Math.min(stageSongsList.length - 1, stageSongIndex + 1))
-              }
+              onClick={(e) => {
+                selectStageSong(Math.min(stageSongsList.length - 1, stageSongIndex + 1));
+                e.currentTarget.blur();
+              }}
               className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 disabled:opacity-35 text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Next →
